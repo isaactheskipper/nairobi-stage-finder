@@ -56,6 +56,9 @@ interface Props {
   permissionBlocked?: boolean;
   locationStatus?: string;
   locationMessage?: string;
+  onTransportModeSelected?: (next: TransportMode, previous: TransportMode) => void;
+  onNavigationStarted?: () => void;
+  onNavigationEnded?: () => void;
 }
 
 export type SheetSnapState = 'collapsed' | 'intermediate' | 'expanded';
@@ -153,6 +156,9 @@ export const MobileMapScreen: React.FC<Props> = ({
   permissionBlocked,
   locationStatus,
   locationMessage,
+  onTransportModeSelected,
+  onNavigationStarted,
+  onNavigationEnded,
 }) => {
   const { theme, reduceMotion } = useStageTheme();
   const { height: windowHeight } = useWindowDimensions();
@@ -495,9 +501,10 @@ export const MobileMapScreen: React.FC<Props> = ({
   const handleSelectTransportMode = useCallback(
     (nextMode: TransportMode) => {
       if (nextMode === transportMode) return;
+      onTransportModeSelected?.(nextMode, transportMode);
       setTransportMode(nextMode);
     },
-    [transportMode]
+    [transportMode, onTransportModeSelected]
   );
 
   const retry = useCallback(() => {
@@ -718,6 +725,7 @@ export const MobileMapScreen: React.FC<Props> = ({
 
   const handleStartNavigation = useCallback(() => {
     if (!activeRouteOption) return;
+    onNavigationStarted?.();
     setIsNavigating(true);
     setManualStepIndex(0);
     if (sheetStateRef.current === 'expanded') {
@@ -726,9 +734,10 @@ export const MobileMapScreen: React.FC<Props> = ({
     if (activeRouteOption.steps.length > 0) {
       announceStep(1);
     }
-  }, [activeRouteOption, announceStep, snapToState]);
+  }, [activeRouteOption, announceStep, snapToState, onNavigationStarted]);
 
   const handleEndNavigation = useCallback(() => {
+    onNavigationEnded?.();
     setIsNavigating(false);
     stopSpeech();
     if (mapReady) {
@@ -738,7 +747,7 @@ export const MobileMapScreen: React.FC<Props> = ({
         bottomPad: COLLAPSED_HEIGHT + 24,
       });
     }
-  }, [apply, mapReady, stopSpeech]);
+  }, [apply, mapReady, stopSpeech, onNavigationEnded]);
 
   const handleSelectStep = useCallback(
     (idx: number) => {

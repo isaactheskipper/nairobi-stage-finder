@@ -10,3 +10,4 @@ export * from './logic/nominatimClient';
 
 
 
+export * from './analytics/client';

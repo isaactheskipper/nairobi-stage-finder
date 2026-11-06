@@ -64,6 +64,12 @@ interface MobileWebMapScreenProps {
   permissionBlocked?: boolean;
   locationStatus?: WebLocationPermissionState;
   locationMessage?: string;
+  onTransportModeSelected?: (
+    next: TransportMode,
+    previous: TransportMode
+  ) => void;
+  onNavigationStarted?: () => void;
+  onNavigationEnded?: () => void;
 }
 
 export type WebSheetSnapState = 'collapsed' | 'intermediate' | 'expanded';
@@ -190,6 +196,9 @@ export const MobileWebMapScreen: React.FC<MobileWebMapScreenProps> = ({
   permissionBlocked,
   locationStatus,
   locationMessage,
+  onTransportModeSelected,
+  onNavigationStarted,
+  onNavigationEnded,
 }) => {
   const { route, stage, origin } = selectedMatch;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -440,9 +449,10 @@ export const MobileWebMapScreen: React.FC<MobileWebMapScreenProps> = ({
   const handleSelectTransportMode = useCallback(
     (nextMode: TransportMode) => {
       if (nextMode === transportMode) return;
+      onTransportModeSelected?.(nextMode, transportMode);
       setTransportMode(nextMode);
     },
-    [transportMode]
+    [transportMode, onTransportModeSelected]
   );
 
   const retry = useCallback(() => {
@@ -699,6 +709,7 @@ export const MobileWebMapScreen: React.FC<MobileWebMapScreenProps> = ({
 
   const handleStartNavigation = useCallback(() => {
     if (!activeRouteOption) return;
+    onNavigationStarted?.();
     setIsNavigating(true);
     setManualStepIndex(0);
     if (sheetStateRef.current === 'expanded') {
@@ -708,9 +719,15 @@ export const MobileWebMapScreen: React.FC<MobileWebMapScreenProps> = ({
     if (firstStep) {
       speakStepInstruction(firstStep);
     }
-  }, [activeRouteOption, speakStepInstruction, snapToState]);
+  }, [
+    activeRouteOption,
+    onNavigationStarted,
+    speakStepInstruction,
+    snapToState,
+  ]);
 
   const handleEndNavigation = useCallback(() => {
+    onNavigationEnded?.();
     setIsNavigating(false);
     stopSpeech();
     if (mapReady) {
@@ -720,7 +737,7 @@ export const MobileWebMapScreen: React.FC<MobileWebMapScreenProps> = ({
         bottomPad: COLLAPSED_HEIGHT + 24,
       });
     }
-  }, [apply, mapReady, stopSpeech]);
+  }, [apply, mapReady, onNavigationEnded, stopSpeech]);
 
   const handleSelectStep = useCallback(
     (idx: number) => {

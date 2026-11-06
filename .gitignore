@@ -42,3 +42,6 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 
+
+# Supabase local CLI state
+supabase/.temp/

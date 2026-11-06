@@ -28,8 +28,10 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  AnalyticsTransportMode,
   BoardingStage,
   buildGoogleMapsWalkingUrl,
+  canonicalDestinationKey,
   Coordinates,
   getOriginById,
   matchPlaceToStageDatabase,
@@ -41,12 +43,18 @@ import {
   searchNominatimPlacesKenya,
   SearchMatchResult,
   StageViewMode,
+  TransportMode,
   UNVERIFIED_DEMO_BANNER,
   VehicleType,
 } from '@stage/shared';
 import { StageBrandMark } from './StageLogo';
 import { MobileWebMapScreen } from './MobileWebMapScreen';
 import { WebLocationPermissionState } from '../hooks/useWebUserLocation';
+import { webAnalytics } from '../analytics/client';
+
+function toAnalyticsTransportMode(mode: TransportMode): AnalyticsTransportMode {
+  return mode === 'car' ? 'driving' : mode;
+}
 
 const POPULAR_DESTINATIONS = ['Juja', 'Ngong', 'Kikuyu', 'Westlands'] as const;
 
@@ -517,6 +525,9 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
 
   const origin = getOriginById(selectedOriginId);
   const isGpsActive = Boolean(userGpsCoords);
+  const analyticsOriginId = isGpsActive ? 'origin-gps' : selectedOriginId;
+  const [selectedTransportMode, setSelectedTransportMode] =
+    useState<TransportMode>('walking');
 
   const isStageSaved = useCallback(
     (stageId: string) => savedStageIds.includes(stageId),
@@ -559,18 +570,81 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
   const openRoute = useCallback(
     (match: SearchMatchResult) => {
       onSelectRouteId(match.route.id);
+      webAnalytics.track({
+        event_type: 'stage_selected',
+        route_id: match.route.id,
+        stage_id: match.stage.id,
+        metadata: { origin_id: analyticsOriginId },
+      });
       go('stage-details');
     },
-    [onSelectRouteId, go]
+    [analyticsOriginId, onSelectRouteId, go]
   );
 
   const startWalkToStage = useCallback(
     (match: SearchMatchResult) => {
       onSelectRouteId(match.route.id);
+      setSelectedTransportMode('walking');
+      webAnalytics.track({
+        event_type: 'directions_requested',
+        route_id: match.route.id,
+        stage_id: match.stage.id,
+        transport_mode: 'walking',
+        metadata: {
+          origin_id: analyticsOriginId,
+          distance_m: Math.min(
+            100000,
+            Math.max(0, Math.round(match.walking.totalDistanceMeters))
+          ),
+          duration_s: Math.min(
+            86400,
+            Math.max(0, Math.round(match.walking.estimatedMinutes * 60))
+          ),
+        },
+      });
       go('walking-nav');
     },
-    [onSelectRouteId, go]
+    [analyticsOriginId, onSelectRouteId, go]
   );
+
+  const handleTransportModeSelected = useCallback(
+    (next: TransportMode, previous: TransportMode) => {
+      setSelectedTransportMode(next);
+      webAnalytics.track({
+        event_type: 'transport_mode_selected',
+        transport_mode: toAnalyticsTransportMode(next),
+        metadata: {
+          previous_mode: toAnalyticsTransportMode(previous),
+        },
+      });
+    },
+    []
+  );
+
+  const handleNavigationStarted = useCallback(() => {
+    webAnalytics.track({
+      event_type: 'navigation_started',
+      route_id: activeMatch.route.id,
+      stage_id: activeMatch.stage.id,
+      transport_mode: toAnalyticsTransportMode(selectedTransportMode),
+      metadata: {
+        origin_id: analyticsOriginId,
+      },
+    });
+  }, [activeMatch, analyticsOriginId, selectedTransportMode]);
+
+  const handleNavigationEnded = useCallback(() => {
+    webAnalytics.track({
+      event_type: 'navigation_ended',
+      route_id: activeMatch.route.id,
+      stage_id: activeMatch.stage.id,
+      transport_mode: toAnalyticsTransportMode(selectedTransportMode),
+      metadata: {
+        origin_id: analyticsOriginId,
+        reason: 'user_stopped',
+      },
+    });
+  }, [activeMatch, analyticsOriginId, selectedTransportMode]);
 
   // Horizontal touch swipe handlers for Home -> Search -> Routes -> Saved
   const handleTouchStart = useCallback(
@@ -969,6 +1043,18 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
                     onSubmit={(e) => {
                       e.preventDefault();
                       recordRecentSearch(query);
+                      const destinationKey = canonicalDestinationKey(query);
+                      if (destinationKey) {
+                        webAnalytics.track({
+                          event_type: 'destination_search',
+                          destination_key: destinationKey,
+                          metadata: {
+                            origin_id: analyticsOriginId,
+                            source: 'submit',
+                            result_count: Math.min(searchResults.length, 100),
+                          },
+                        });
+                      }
                       go('search');
                     }}
                   >
@@ -1062,6 +1148,18 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
                           onClick={() => {
                             recordRecentSearch(name);
                             onQueryChange(name);
+                            const destinationKey =
+                              canonicalDestinationKey(name);
+                            if (destinationKey) {
+                              webAnalytics.track({
+                                event_type: 'destination_search',
+                                destination_key: destinationKey,
+                                metadata: {
+                                  origin_id: analyticsOriginId,
+                                  source: 'popular_chip',
+                                },
+                              });
+                            }
                             go('search');
                           }}
                           aria-label={`${name}, ${n} ${
@@ -1142,6 +1240,18 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
                   onSubmit={(e) => {
                     e.preventDefault();
                     recordRecentSearch(query);
+                    const destinationKey = canonicalDestinationKey(query);
+                    if (destinationKey) {
+                      webAnalytics.track({
+                        event_type: 'destination_search',
+                        destination_key: destinationKey,
+                        metadata: {
+                          origin_id: analyticsOriginId,
+                          source: 'submit',
+                          result_count: Math.min(searchResults.length, 100),
+                        },
+                      });
+                    }
                     submitPlaceSearch();
                   }}
                 >
@@ -1249,6 +1359,18 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
                           onClick={() => {
                             recordRecentSearch(suggestion);
                             onQueryChange(suggestion);
+                            const destinationKey =
+                              canonicalDestinationKey(suggestion);
+                            if (destinationKey) {
+                              webAnalytics.track({
+                                event_type: 'destination_search',
+                                destination_key: destinationKey,
+                                metadata: {
+                                  origin_id: analyticsOriginId,
+                                  source: 'popular_chip',
+                                },
+                              });
+                            }
                           }}
                         >
                           <MapPin
@@ -1871,7 +1993,7 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
                   <button
                     type="button"
                     className="m-btn-outline m-btn-outline--hero"
-                    onClick={() => go('walking-nav')}
+                    onClick={() => startWalkToStage(activeMatch)}
                   >
                     <Globe size={16} color="var(--stage-accent-electric)" />
                     Show map
@@ -1952,7 +2074,7 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
                   <button
                     type="button"
                     className="m-btn-solid"
-                    onClick={() => go('walking-nav')}
+                    onClick={() => startWalkToStage(activeMatch)}
                   >
                     <Navigation size={16} />
                     Walk there
@@ -1995,6 +2117,9 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
           permissionBlocked={permissionBlocked}
           locationStatus={locationStatus}
           locationMessage={locationMessage ?? gpsError ?? undefined}
+          onTransportModeSelected={handleTransportModeSelected}
+          onNavigationStarted={handleNavigationStarted}
+          onNavigationEnded={handleNavigationEnded}
         />
       )}
 

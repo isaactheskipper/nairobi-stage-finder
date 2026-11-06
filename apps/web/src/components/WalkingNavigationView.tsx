@@ -14,6 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  AnalyticsTransportMode,
   buildExternalMapsDirectionsUrl,
   fetchMultiModeRoute,
   getTransportModeMeta,
@@ -25,6 +26,11 @@ import {
   WalkingStep,
 } from '@stage/shared';
 import { WebTransportModeIcon } from './MobileWebMapScreen';
+import { webAnalytics } from '../analytics/client';
+
+function toAnalyticsTransportMode(mode: TransportMode): AnalyticsTransportMode {
+  return mode === 'car' ? 'driving' : mode;
+}
 
 interface WalkingNavigationViewProps {
   selectedMatch: SearchMatchResult;
@@ -73,12 +79,23 @@ export const WalkingNavigationView: React.FC<WalkingNavigationViewProps> = ({
       window.removeEventListener('stage:transport-mode', onModeEvent);
   }, []);
 
-  const handleSelectMode = useCallback((nextMode: TransportMode) => {
-    setTransportMode(nextMode);
-    window.dispatchEvent(
-      new CustomEvent('stage:transport-mode', { detail: { mode: nextMode } })
-    );
-  }, []);
+  const handleSelectMode = useCallback(
+    (nextMode: TransportMode) => {
+      if (nextMode === transportMode) return;
+      webAnalytics.track({
+        event_type: 'transport_mode_selected',
+        transport_mode: toAnalyticsTransportMode(nextMode),
+        metadata: {
+          previous_mode: toAnalyticsTransportMode(transportMode),
+        },
+      });
+      setTransportMode(nextMode);
+      window.dispatchEvent(
+        new CustomEvent('stage:transport-mode', { detail: { mode: nextMode } })
+      );
+    },
+    [transportMode]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -189,6 +206,20 @@ export const WalkingNavigationView: React.FC<WalkingNavigationViewProps> = ({
   }, [stopSpeech]);
 
   const handleStartNavigation = useCallback(() => {
+    webAnalytics.track({
+      event_type: 'navigation_started',
+      route_id: route.id,
+      stage_id: stage.id,
+      transport_mode: toAnalyticsTransportMode(transportMode),
+      metadata: {
+        origin_id: origin.id,
+        distance_m: Math.min(
+          100000,
+          Math.max(0, Math.round(totalDistanceMeters))
+        ),
+        duration_s: Math.min(86400, Math.max(0, Math.round(minutes * 60))),
+      },
+    });
     setIsNavigating(true);
     setActiveStepIndex(0);
     const firstStep = steps[0];
@@ -197,12 +228,44 @@ export const WalkingNavigationView: React.FC<WalkingNavigationViewProps> = ({
         `Step 1. ${firstStep.instruction}. ${firstStep.landmarkCue || ''}`
       );
     }
-  }, [steps, speakText]);
+  }, [
+    minutes,
+    origin.id,
+    route.id,
+    speakText,
+    stage.id,
+    steps,
+    totalDistanceMeters,
+    transportMode,
+  ]);
 
   const handleEndNavigation = useCallback(() => {
+    webAnalytics.track({
+      event_type: 'navigation_ended',
+      route_id: route.id,
+      stage_id: stage.id,
+      transport_mode: toAnalyticsTransportMode(transportMode),
+      metadata: {
+        origin_id: origin.id,
+        reason: 'user_stopped',
+        distance_m: Math.min(
+          100000,
+          Math.max(0, Math.round(totalDistanceMeters))
+        ),
+        duration_s: Math.min(86400, Math.max(0, Math.round(minutes * 60))),
+      },
+    });
     setIsNavigating(false);
     stopSpeech();
-  }, [stopSpeech]);
+  }, [
+    minutes,
+    origin.id,
+    route.id,
+    stage.id,
+    stopSpeech,
+    totalDistanceMeters,
+    transportMode,
+  ]);
 
   const handleStepSelect = useCallback(
     (step: WalkingStep, index: number) => {

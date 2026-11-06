@@ -6,6 +6,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import {
+  AnalyticsTransportMode,
   BoardingStage,
   fetchMultiModeRoute,
   getOpenFreeMapStyleUrl,
@@ -20,6 +21,11 @@ import {
   WalkingRoute,
 } from '@stage/shared';
 import { WebTransportModeIcon } from './MobileWebMapScreen';
+import { webAnalytics } from '../analytics/client';
+
+function toAnalyticsTransportMode(mode: TransportMode): AnalyticsTransportMode {
+  return mode === 'car' ? 'driving' : mode;
+}
 import {
   mountStageMapLibre,
   StageMapApplyMessage,
@@ -79,6 +85,14 @@ export const OsrmStreetMap: React.FC<OsrmStreetMapProps> = ({
   }, []);
 
   const handleSelectMode = (mode: TransportMode) => {
+    if (mode === transportMode) return;
+    webAnalytics.track({
+      event_type: 'transport_mode_selected',
+      transport_mode: toAnalyticsTransportMode(mode),
+      metadata: {
+        previous_mode: toAnalyticsTransportMode(transportMode),
+      },
+    });
     setTransportMode(mode);
     window.dispatchEvent(
       new CustomEvent('stage:transport-mode', { detail: { mode } })

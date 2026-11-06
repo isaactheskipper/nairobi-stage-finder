@@ -1,0 +1,14 @@
+# =============================================================================
+# STAGE Nairobi — Supabase Configuration
+# =============================================================================
+
+project_id = "stage-analytics"
+
+[functions.analytics-ingest]
+enabled = true
+# Intentional: STAGE commuters do not create accounts or sign in.
+# Anonymous Android and web clients submit analytics batches to this Edge Function,
+# which strictly validates the payload and invokes `public.ingest_analytics_batch`
+# on the server using `SUPABASE_SERVICE_ROLE_KEY`.
+verify_jwt = false
+

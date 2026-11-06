@@ -30,6 +30,7 @@ import {
   StageViewMode,
   VehicleType,
 } from '@stage/shared';
+import { webAnalytics } from './analytics/client';
 import { StageLogo } from './components/StageLogo';
 import { DemoNoticeBanner } from './components/DemoNoticeBanner';
 import { DestinationSearchConsole } from './components/DestinationSearchConsole';
@@ -110,6 +111,10 @@ const VIEW_MODES: Array<{
 ];
 
 export const App: React.FC = () => {
+  useEffect(() => {
+    webAnalytics.track({ event_type: 'app_open' });
+  }, []);
+
   const [showLanding, setShowLanding] = useState<boolean>(true);
   const [query, setQuery] = useState<string>('');
   const [selectedOriginId, setSelectedOriginId] = useState<string>(
@@ -297,12 +302,49 @@ export const App: React.FC = () => {
     return allRoutesFromOrigin[0];
   }, [searchResults, selectedRouteId, allRoutesFromOrigin]);
 
+  const analyticsOriginId = userGpsCoords ? 'origin-gps' : selectedOriginId;
+
+  const trackDirectionsRequested = useCallback(
+    (match: SearchMatchResult) => {
+      webAnalytics.track({
+        event_type: 'directions_requested',
+        route_id: match.route.id,
+        stage_id: match.stage.id,
+        transport_mode: 'walking',
+        metadata: {
+          origin_id: analyticsOriginId,
+          distance_m: Math.min(
+            100000,
+            Math.max(0, Math.round(match.walking.totalDistanceMeters))
+          ),
+          duration_s: Math.min(
+            86400,
+            Math.max(0, Math.round(match.walking.estimatedMinutes * 60))
+          ),
+        },
+      });
+    },
+    [analyticsOriginId]
+  );
+
   const handleSelectRoute = (match: SearchMatchResult) => {
     setSelectedRouteId(match.route.id);
+    webAnalytics.track({
+      event_type: 'stage_selected',
+      route_id: match.route.id,
+      stage_id: match.stage.id,
+      metadata: { origin_id: analyticsOriginId },
+    });
   };
 
   const handleInspectStage = (match: SearchMatchResult) => {
     setSelectedRouteId(match.route.id);
+    webAnalytics.track({
+      event_type: 'stage_selected',
+      route_id: match.route.id,
+      stage_id: match.stage.id,
+      metadata: { origin_id: analyticsOriginId },
+    });
     setRightPanelTab('stage-details');
     if (viewMode !== 'overview') {
       setViewMode('stage-details');
@@ -311,6 +353,7 @@ export const App: React.FC = () => {
 
   const handleStartWalking = (match: SearchMatchResult) => {
     setSelectedRouteId(match.route.id);
+    trackDirectionsRequested(match);
     setRightPanelTab('walking-nav');
     if (viewMode !== 'overview') {
       setViewMode('walking-nav');
@@ -323,6 +366,12 @@ export const App: React.FC = () => {
     );
     if (matchForStage) {
       setSelectedRouteId(matchForStage.route.id);
+      webAnalytics.track({
+        event_type: 'stage_selected',
+        route_id: matchForStage.route.id,
+        stage_id: matchForStage.stage.id,
+        metadata: { origin_id: analyticsOriginId },
+      });
     }
   };
 
@@ -589,7 +638,10 @@ export const App: React.FC = () => {
                   {rightPanelTab === 'stage-details' ? (
                     <StageDetailsPanel
                       selectedMatch={activeMatch}
-                      onStartWalkingNav={() => setRightPanelTab('walking-nav')}
+                      onStartWalkingNav={() => {
+                        trackDirectionsRequested(activeMatch);
+                        setRightPanelTab('walking-nav');
+                      }}
                     />
                   ) : (
                     <WalkingNavigationView selectedMatch={activeMatch} />
@@ -629,7 +681,8 @@ export const App: React.FC = () => {
                 isRouteSaved={isRouteSaved}
                 onToggleSaveRoute={toggleSaveRoute}
                 onStartWalking={(match) => {
-                  handleSelectRoute(match);
+                  setSelectedRouteId(match.route.id);
+                  trackDirectionsRequested(match);
                   setViewMode('walking-nav');
                 }}
                 onResetSearch={() => {
@@ -658,7 +711,8 @@ export const App: React.FC = () => {
                 isRouteSaved={isRouteSaved}
                 onToggleSaveRoute={toggleSaveRoute}
                 onStartWalking={(match) => {
-                  handleSelectRoute(match);
+                  setSelectedRouteId(match.route.id);
+                  trackDirectionsRequested(match);
                   setViewMode('walking-nav');
                 }}
                 onResetSearch={() => {
@@ -687,7 +741,8 @@ export const App: React.FC = () => {
                 isRouteSaved={isRouteSaved}
                 onToggleSaveRoute={toggleSaveRoute}
                 onStartWalking={(match) => {
-                  handleSelectRoute(match);
+                  setSelectedRouteId(match.route.id);
+                  trackDirectionsRequested(match);
                   setViewMode('walking-nav');
                 }}
                 onResetSearch={() => setViewMode('results')}
@@ -715,7 +770,10 @@ export const App: React.FC = () => {
               </Suspense>
               <StageDetailsPanel
                 selectedMatch={activeMatch}
-                onStartWalkingNav={() => setViewMode('walking-nav')}
+                onStartWalkingNav={() => {
+                  trackDirectionsRequested(activeMatch);
+                  setViewMode('walking-nav');
+                }}
               />
             </motion.div>
           )}

@@ -25,12 +25,15 @@ import {
   Inter_800ExtraBold,
 } from '@expo-google-fonts/inter';
 import {
+  AnalyticsTransportMode,
   getOriginById,
   NAIROBI_CBD_ORIGINS,
   NAIROBI_DEMO_ROUTES,
   SearchMatchResult,
   searchRoutesAndStages,
+  canonicalDestinationKey,
   StageViewMode,
+  TransportMode,
 } from '@stage/shared';
 import { StageThemeProvider, useStageTheme } from './src/theme/themeContext';
 import { useUserLocation } from './src/hooks/useUserLocation';
@@ -52,8 +55,17 @@ import {
   GlassProvider,
 } from './src/components/Glass';
 import { TYPE } from './src/theme/tokens';
+import { mobileAnalytics } from './src/analytics/client';
+
+function toAnalyticsTransportMode(mode: TransportMode): AnalyticsTransportMode {
+  return mode === 'car' ? 'driving' : mode;
+}
 
 function StageMobileShell() {
+  useEffect(() => {
+    mobileAnalytics.track({ event_type: 'app_open' });
+  }, []);
+
   const { theme } = useStageTheme();
   const insets = useSafeAreaInsets();
   const [headerHeight, setHeaderHeight] = useState(insets.top + 78);
@@ -64,6 +76,8 @@ function StageMobileShell() {
     NAIROBI_CBD_ORIGINS[0].id
   );
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
+  const [selectedTransportMode, setSelectedTransportMode] =
+    useState<TransportMode>('walking');
   const [activeMode, setActiveMode] = useState<StageViewMode>('overview');
   const [prevMode, setPrevMode] = useState<StageViewMode>('overview');
 
@@ -112,6 +126,7 @@ function StageMobileShell() {
   );
 
   const isGpsActive = locationStatus === 'granted' && userCoords !== null;
+  const analyticsOriginId = isGpsActive ? 'origin-gps' : selectedOriginId;
   const origin = getOriginById(selectedOriginId);
 
   const handleBack = useCallback(() => {
@@ -169,22 +184,112 @@ function StageMobileShell() {
   const openRoute = useCallback(
     (m: SearchMatchResult) => {
       setSelectedRouteId(m.route.id);
+      mobileAnalytics.track({
+        event_type: 'stage_selected',
+        route_id: m.route.id,
+        stage_id: m.stage.id,
+        metadata: { origin_id: analyticsOriginId },
+      });
       go('stage-details');
     },
-    [go]
+    [analyticsOriginId, go]
   );
 
   const handleSelectDestination = useCallback(
     (name: string) => {
       setQuery(name);
+      const destinationKey = canonicalDestinationKey(name);
+      if (destinationKey) {
+        mobileAnalytics.track({
+          event_type: 'destination_search',
+          destination_key: destinationKey,
+          metadata: {
+            origin_id: analyticsOriginId,
+            source: 'popular_chip',
+          },
+        });
+      }
       go('search');
     },
-    [go]
+    [analyticsOriginId, go]
   );
 
   const handleSubmitSearch = useCallback(() => {
+    const destinationKey = canonicalDestinationKey(query);
+    if (destinationKey) {
+      mobileAnalytics.track({
+        event_type: 'destination_search',
+        destination_key: destinationKey,
+        metadata: {
+          origin_id: analyticsOriginId,
+          source: 'submit',
+          result_count: Math.min(results.length, 100),
+        },
+      });
+    }
     go('search');
-  }, [go]);
+  }, [analyticsOriginId, go, query, results.length]);
+
+  const handleOpenDirections = useCallback(() => {
+    setSelectedTransportMode('walking');
+    mobileAnalytics.track({
+      event_type: 'directions_requested',
+      route_id: activeMatch.route.id,
+      stage_id: activeMatch.stage.id,
+      transport_mode: 'walking',
+      metadata: {
+        origin_id: analyticsOriginId,
+        distance_m: Math.min(
+          100000,
+          Math.max(0, Math.round(activeMatch.walking.totalDistanceMeters))
+        ),
+        duration_s: Math.min(
+          86400,
+          Math.max(0, Math.round(activeMatch.walking.estimatedMinutes * 60))
+        ),
+      },
+    });
+    go('walking-nav');
+  }, [activeMatch, analyticsOriginId, go]);
+
+  const handleTransportModeSelected = useCallback(
+    (next: TransportMode, previous: TransportMode) => {
+      setSelectedTransportMode(next);
+      mobileAnalytics.track({
+        event_type: 'transport_mode_selected',
+        transport_mode: toAnalyticsTransportMode(next),
+        metadata: {
+          previous_mode: toAnalyticsTransportMode(previous),
+        },
+      });
+    },
+    []
+  );
+
+  const handleNavigationStarted = useCallback(() => {
+    mobileAnalytics.track({
+      event_type: 'navigation_started',
+      route_id: activeMatch.route.id,
+      stage_id: activeMatch.stage.id,
+      transport_mode: toAnalyticsTransportMode(selectedTransportMode),
+      metadata: {
+        origin_id: analyticsOriginId,
+      },
+    });
+  }, [activeMatch, analyticsOriginId, selectedTransportMode]);
+
+  const handleNavigationEnded = useCallback(() => {
+    mobileAnalytics.track({
+      event_type: 'navigation_ended',
+      route_id: activeMatch.route.id,
+      stage_id: activeMatch.stage.id,
+      transport_mode: toAnalyticsTransportMode(selectedTransportMode),
+      metadata: {
+        origin_id: analyticsOriginId,
+        reason: 'user_stopped',
+      },
+    });
+  }, [activeMatch, analyticsOriginId, selectedTransportMode]);
 
   const handleSeeAll = useCallback(() => {
     go('results');
@@ -296,6 +401,9 @@ function StageMobileShell() {
           onRequestLocation={() => {
             requestCurrentLocation();
           }}
+          onTransportModeSelected={handleTransportModeSelected}
+          onNavigationStarted={handleNavigationStarted}
+          onNavigationEnded={handleNavigationEnded}
         />
         {picker}
         {canGoBack && (
@@ -413,7 +521,7 @@ function StageMobileShell() {
               {activeMode === 'stage-details' && activeMatch && (
                 <MobileStageDetailAndNav
                   selectedMatch={activeMatch}
-                  onOpenMapAndDirections={() => go('walking-nav')}
+                  onOpenMapAndDirections={handleOpenDirections}
                   onBack={() =>
                     setActiveMode(
                       prevMode === 'stage-details' ? 'overview' : prevMode

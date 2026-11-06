@@ -1,12 +1,14 @@
 import React from 'react';
 import { Clock, Crosshair, User, X } from 'lucide-react';
 import {
+  canonicalDestinationKey,
   Coordinates,
   NAIROBI_CBD_ORIGINS,
   OriginLandmark,
   QUICK_DESTINATION_SUGGESTIONS,
   VehicleType,
 } from '@stage/shared';
+import { webAnalytics } from '../analytics/client';
 
 interface DestinationSearchConsoleProps {
   query: string;
@@ -253,6 +255,24 @@ export const DestinationSearchConsole: React.FC<
                 type="search"
                 value={query}
                 onChange={(e) => onQueryChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const destinationKey = canonicalDestinationKey(query);
+                    if (destinationKey) {
+                      webAnalytics.track({
+                        event_type: 'destination_search',
+                        destination_key: destinationKey,
+                        metadata: {
+                          origin_id: isGpsActive
+                            ? 'origin-gps'
+                            : selectedOriginId,
+                          source: 'submit',
+                          result_count: Math.min(totalResultsCount, 100),
+                        },
+                      });
+                    }
+                  }
+                }}
                 placeholder="Where to? (e.g. Kikuyu, Westlands, Ngong, JKIA, 105)..."
                 aria-label="Where to? Search destination or route number"
                 style={{
@@ -321,7 +341,24 @@ export const DestinationSearchConsole: React.FC<
               key={suggestion}
               type="button"
               className={`dest-chip ${isSelected ? 'dest-chip--active' : ''}`}
-              onClick={() => onQueryChange(isSelected ? '' : suggestion)}
+              onClick={() => {
+                if (!isSelected) {
+                  const destinationKey = canonicalDestinationKey(suggestion);
+                  if (destinationKey) {
+                    webAnalytics.track({
+                      event_type: 'destination_search',
+                      destination_key: destinationKey,
+                      metadata: {
+                        origin_id: isGpsActive
+                          ? 'origin-gps'
+                          : selectedOriginId,
+                        source: 'popular_chip',
+                      },
+                    });
+                  }
+                }
+                onQueryChange(isSelected ? '' : suggestion);
+              }}
             >
               {suggestion}
             </button>
