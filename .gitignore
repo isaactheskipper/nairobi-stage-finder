@@ -45,3 +45,6 @@ Thumbs.db
 
 # Supabase local CLI state
 supabase/.temp/
+
+# Browser inspection artifacts
+.playwright-mcp/
