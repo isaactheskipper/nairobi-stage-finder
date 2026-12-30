@@ -2,14 +2,14 @@ import React from 'react';
 import {
   Clock,
   ExternalLink,
-  Info,
   MapPin,
   Navigation,
   ShieldCheck,
   Users,
-} from 'lucide-react';
+} from './icons';
 import {
   buildGoogleMapsWalkingUrl,
+  cleanDemoLabel,
   SearchMatchResult,
 } from '@stage/shared';
 
@@ -72,9 +72,9 @@ export const StageDetailsPanel: React.FC<StageDetailsPanelProps> = ({
         </div>
 
         <div className="detail-stat">
-          <div className="detail-stat__label">Estimated Demo Fare</div>
+          <div className="detail-stat__label">Service &amp; Frequency</div>
           <div className="detail-stat__value">
-            {route.estimatedFareKes.offPeak} (Peak {route.estimatedFareKes.peak})
+            {route.vehicleType} · {cleanDemoLabel(route.frequencySummary)}
           </div>
         </div>
 
@@ -86,7 +86,7 @@ export const StageDetailsPanel: React.FC<StageDetailsPanelProps> = ({
             />
             Typical Stage Hours
           </div>
-          <div className="detail-stat__value">{stage.operatingHours}</div>
+          <div className="detail-stat__value">{cleanDemoLabel(stage.operatingHours)}</div>
         </div>
 
         <div className="detail-stat">
@@ -121,22 +121,9 @@ export const StageDetailsPanel: React.FC<StageDetailsPanelProps> = ({
             size={14}
             style={{ verticalAlign: 'text-bottom', marginRight: 4 }}
           />
-          Street Safety, Lighting &amp; Verification Note
+          Street Safety &amp; Lighting
         </div>
         <p>{stage.lightingAndSafetyNote}</p>
-        <p
-          style={{
-            marginTop: 6,
-            fontSize: 12,
-            color: 'var(--stage-ink-muted)',
-          }}
-        >
-          <Info
-            size={12}
-            style={{ verticalAlign: 'middle', marginRight: 4 }}
-          />
-          {route.verificationNote}
-        </p>
       </div>
 
       <div>

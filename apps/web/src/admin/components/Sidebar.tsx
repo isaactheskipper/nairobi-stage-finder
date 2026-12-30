@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react';
 import {
   Activity, Bus, LayoutDashboard, MapPin, PanelLeftClose, PanelLeftOpen, Route, Smartphone, X,
-  type LucideIcon,
-} from 'lucide-react';
+  type IconComponent,
+} from '../../components/icons';
 
 export type ViewId = 'overview' | 'traffic' | 'destinations' | 'stages' | 'platforms' | 'transport';
 
-export const NAV_ITEMS: Array<{ id: ViewId; label: string; icon: LucideIcon; title: string; description: string }> = [
+export const NAV_ITEMS: Array<{ id: ViewId; label: string; icon: IconComponent; title: string; description: string }> = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, title: 'Overview', description: 'The state of STAGE at a glance.' },
   { id: 'traffic', label: 'Traffic Intelligence', icon: Activity, title: 'Traffic Intelligence', description: 'Device activity, growth and event volume over time.' },
   { id: 'destinations', label: 'Destinations', icon: MapPin, title: 'Destination Intelligence', description: 'Where commuters are searching for.' },

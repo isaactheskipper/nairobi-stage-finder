@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { LogOut, Menu, RefreshCw } from 'lucide-react';
+import { LogOut, Menu, RefreshCw } from '../../components/icons';
 import type { AdminAnalyticsSummary, PeriodDays } from '../types';
 import { PERIOD_OPTIONS } from '../types';
 import { formatUtc, formatUtcDate } from '../format';

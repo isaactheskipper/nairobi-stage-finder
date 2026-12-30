@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { Feather } from '@expo/vector-icons';
+import { Icon as StageIcon } from './icons';
 import Svg, { Circle, Path } from 'react-native-svg';
 import {
   buildExternalMapsDirectionsUrl,
@@ -36,7 +36,7 @@ import {
 import { useStageTheme } from '../theme/themeContext';
 import { RouteNumberBadge } from './MobileRouteCard';
 import { PressableScale } from './Motion';
-import { FONTS, GLASS } from '../theme/tokens';
+import { FONTS, GLASS, RADIUS, SHADOW } from '../theme/tokens';
 import { GlassBackdrop } from './Glass';
 import { formatWalkDistance } from '../utils/destinations';
 import {
@@ -121,7 +121,7 @@ const TransportModeIcon: React.FC<{
 
 function getStepFeatherIcon(
   dir: TurnDirection
-): React.ComponentProps<typeof Feather>['name'] {
+): React.ComponentProps<typeof StageIcon>['name'] {
   switch (dir) {
     case 'left':
       return 'corner-up-left';
@@ -170,194 +170,10 @@ export const MobileMapScreen: React.FC<Props> = ({
     Math.max(480, windowHeight - 48)
   );
 
-  // Full sheet height reaches right up to the top safe area (with 8px top breathing room)
-  const sheetFullHeight = useMemo(
-    () => Math.max(360, containerHeight - 8),
-    [containerHeight]
-  );
-
-  // Intermediate snap height (~56% of available screen height, clamped for small screens)
-  const intermediateHeight = useMemo(
-    () =>
-      Math.round(
-        Math.min(
-          Math.max(COLLAPSED_HEIGHT + 150, sheetFullHeight * 0.56),
-          sheetFullHeight - 88
-        )
-      ),
-    [sheetFullHeight]
-  );
-
-  // Snap offsets in translateY space (0 = fully expanded at top safe area, maxOffset = collapsed at bottom)
-  const snapOffsets = useMemo(() => {
-    const collapsedOffset = Math.max(0, sheetFullHeight - COLLAPSED_HEIGHT);
-    const intermediateOffset = Math.max(
-      0,
-      Math.min(collapsedOffset, sheetFullHeight - intermediateHeight)
-    );
-    return {
-      expanded: 0,
-      intermediate: intermediateOffset,
-      collapsed: collapsedOffset,
-    };
-  }, [sheetFullHeight, intermediateHeight]);
-
-  const snapOffsetsRef = useRef(snapOffsets);
-  snapOffsetsRef.current = snapOffsets;
-
-  // Start in clean, minimal collapsed state so the map and route are clearly visible
   const [sheetState, setSheetState] = useState<SheetSnapState>('collapsed');
   const sheetStateRef = useRef<SheetSnapState>(sheetState);
   sheetStateRef.current = sheetState;
 
-  const translateY = useRef(
-    new Animated.Value(Math.max(0, windowHeight - 48 - 8 - COLLAPSED_HEIGHT))
-  ).current;
-  const currentOffsetRef = useRef(snapOffsets.collapsed);
-
-  const snapToState = useCallback(
-    (nextState: SheetSnapState, callback?: () => void) => {
-      const targetOffset = snapOffsetsRef.current[nextState];
-      sheetStateRef.current = nextState;
-      setSheetState(nextState);
-      currentOffsetRef.current = targetOffset;
-
-      if (reduceMotion) {
-        translateY.setValue(targetOffset);
-        callback?.();
-        return;
-      }
-      Animated.spring(translateY, {
-        toValue: targetOffset,
-        damping: 26,
-        mass: 0.82,
-        stiffness: 230,
-        useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) {
-          currentOffsetRef.current = targetOffset;
-        }
-        callback?.();
-      });
-    },
-    [reduceMotion, translateY]
-  );
-
-  // Keep translateY synced if screen dimensions / safe area change
-  useEffect(() => {
-    const target = snapOffsets[sheetStateRef.current];
-    currentOffsetRef.current = target;
-    translateY.setValue(target);
-  }, [snapOffsets, translateY]);
-
-  const handleToggleSheet = useCallback(() => {
-    if (sheetStateRef.current === 'collapsed') {
-      snapToState('expanded');
-    } else {
-      snapToState('collapsed');
-    }
-  }, [snapToState]);
-
-  // Android hardware back button: collapse expanded/intermediate sheet first before leaving map
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (sheetStateRef.current !== 'collapsed') {
-        snapToState('collapsed');
-        return true;
-      }
-      return false;
-    });
-    return () => sub.remove();
-  }, [snapToState]);
-
-  const dragStartOffsetRef = useRef(0);
-
-  // Continuous drag gesture responder for the bottom sheet
-  const sheetDragResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
-        onMoveShouldSetPanResponder: (_, gestureState) => {
-          return (
-            Math.abs(gestureState.dy) > 6 &&
-            Math.abs(gestureState.dy) > Math.abs(gestureState.dx) * 1.15
-          );
-        },
-        onPanResponderGrant: () => {
-          translateY.stopAnimation((val) => {
-            dragStartOffsetRef.current =
-              typeof val === 'number' && Number.isFinite(val)
-                ? val
-                : snapOffsetsRef.current[sheetStateRef.current];
-          });
-        },
-        onPanResponderMove: (_, gestureState) => {
-          const { expanded, collapsed } = snapOffsetsRef.current;
-          const rawNext = dragStartOffsetRef.current + gestureState.dy;
-          let clamped = rawNext;
-          if (rawNext < expanded) {
-            clamped = expanded + (rawNext - expanded) * 0.18;
-          } else if (rawNext > collapsed) {
-            clamped = collapsed + (rawNext - collapsed) * 0.22;
-          }
-          currentOffsetRef.current = clamped;
-          translateY.setValue(clamped);
-        },
-        onPanResponderRelease: (_, gestureState) => {
-          const { expanded, intermediate, collapsed } = snapOffsetsRef.current;
-          const pos = Math.max(
-            expanded,
-            Math.min(collapsed, dragStartOffsetRef.current + gestureState.dy)
-          );
-          const vy = gestureState.vy;
-          const dy = gestureState.dy;
-          const fromState = sheetStateRef.current;
-
-          if (vy < -0.65) {
-            if (
-              fromState === 'collapsed' &&
-              pos > intermediate + 40 &&
-              Math.abs(dy) < 150
-            ) {
-              snapToState('intermediate');
-            } else {
-              snapToState('expanded');
-            }
-            return;
-          }
-
-          if (vy > 0.65) {
-            if (
-              fromState === 'expanded' &&
-              pos < intermediate - 40 &&
-              Math.abs(dy) < 150
-            ) {
-              snapToState('intermediate');
-            } else {
-              snapToState('collapsed');
-            }
-            return;
-          }
-
-          const midTop = (expanded + intermediate) / 2;
-          const midBottom = (intermediate + collapsed) / 2;
-
-          if (pos <= midTop) {
-            snapToState('expanded');
-          } else if (pos <= midBottom) {
-            snapToState('intermediate');
-          } else {
-            snapToState('collapsed');
-          }
-        },
-        onPanResponderTerminate: () => {
-          snapToState(sheetStateRef.current);
-        },
-      }),
-    [snapToState, translateY]
-  );
-
-  // ---- Transport Mode & Multi-Route State --------------------------------
   const [transportMode, setTransportMode] = useState<TransportMode>('walking');
   const [routeResult, setRouteResult] = useState<MultiModeRouteResult | null>(
     null
@@ -642,11 +458,6 @@ export const MobileMapScreen: React.FC<Props> = ({
     );
   }, []);
 
-  const mapBottomPad = useMemo(() => {
-    if (sheetState === 'intermediate') return intermediateHeight + 20;
-    return COLLAPSED_HEIGHT + 24;
-  }, [sheetState, intermediateHeight]);
-
   // Sync primary route + quiet alternative routes to the MapLibre WebView
   useEffect(() => {
     if (!mapReady) return;
@@ -677,8 +488,8 @@ export const MobileMapScreen: React.FC<Props> = ({
       minutes: minutes ?? undefined,
       dist: distLabel,
       modeShort: modeMeta.shortLabel,
-      bottomPad: mapBottomPad,
-      fit: !isNavigating && sheetState !== 'expanded',
+      bottomPad: 20,
+      fit: !isNavigating,
     });
   }, [
     mapReady,
@@ -691,9 +502,7 @@ export const MobileMapScreen: React.FC<Props> = ({
     minutes,
     distLabel,
     modeMeta.shortLabel,
-    mapBottomPad,
     isNavigating,
-    sheetState,
     currentStep,
     apply,
   ]);
@@ -708,9 +517,9 @@ export const MobileMapScreen: React.FC<Props> = ({
     apply({
       type: 'active-step',
       coord: [currentStep.coordinates.lng, currentStep.coordinates.lat],
-      pan: sheetState !== 'expanded',
+      pan: false,
     });
-  }, [mapReady, isNavigating, currentStep, sheetState, apply]);
+  }, [mapReady, isNavigating, currentStep, apply]);
 
   useEffect(() => {
     if (!mapReady) return;
@@ -728,13 +537,10 @@ export const MobileMapScreen: React.FC<Props> = ({
     onNavigationStarted?.();
     setIsNavigating(true);
     setManualStepIndex(0);
-    if (sheetStateRef.current === 'expanded') {
-      snapToState('collapsed');
-    }
     if (activeRouteOption.steps.length > 0) {
       announceStep(1);
     }
-  }, [activeRouteOption, announceStep, snapToState, onNavigationStarted]);
+  }, [activeRouteOption, announceStep, onNavigationStarted]);
 
   const handleEndNavigation = useCallback(() => {
     onNavigationEnded?.();
@@ -742,10 +548,6 @@ export const MobileMapScreen: React.FC<Props> = ({
     stopSpeech();
     if (mapReady) {
       apply({ type: 'active-step', coord: null, pan: false });
-      apply({
-        type: 'fit',
-        bottomPad: COLLAPSED_HEIGHT + 24,
-      });
     }
   }, [apply, mapReady, stopSpeech, onNavigationEnded]);
 
@@ -790,11 +592,13 @@ export const MobileMapScreen: React.FC<Props> = ({
     locationStatus === 'disabled' ||
     locationStatus === 'error';
 
-  const fab = [styles.fab, GLASS.floating(theme)];
-  const fabGlass = <GlassBackdrop variant="floating" />;
-
   const stageCleanName = stage.name.replace(' (Demo)', '');
   const isSheetExpanded = sheetState === 'expanded';
+
+  // =========================================================================
+  // SMARTRAVELLER-STYLE LAYOUT: Map on top, journey summary below
+  // =========================================================================
+  const mapHeight = Math.round(windowHeight * 0.42);
 
   return (
     <View
@@ -806,14 +610,15 @@ export const MobileMapScreen: React.FC<Props> = ({
         }
       }}
     >
-      {/* Map occupies the entire available screen behind the sheet (no BlurView over WebView) */}
-      <View style={StyleSheet.absoluteFill}>
+      {/* =========================================================================
+          MAP SECTION — Top ~42% of screen
+          ========================================================================= */}
+      <View style={[styles.mapSection, { height: mapHeight, borderBottomColor: theme.borderSubtle }]}>
         {mapFailed ? (
           <View style={[styles.fail, { backgroundColor: theme.mapCanvas }]}>
-            <Feather name="wifi-off" size={26} color={theme.textMuted} />
+            <StageIcon name="wifi-off" size={26} color={theme.textMuted} />
             <Text style={{ color: theme.textSecondary, textAlign: 'center' }}>
               The map could not load. Check your connection and try again.
-              External Google Maps directions still work below.
             </Text>
             <Pressable
               onPress={() => {
@@ -879,1413 +684,652 @@ export const MobileMapScreen: React.FC<Props> = ({
         )}
 
         {!mapFailed && !mapReady && (
-          <View style={styles.mapLoading} pointerEvents="none">
+          <View style={[styles.mapLoading, { backgroundColor: theme.mapCanvas }]} pointerEvents="none">
             <ActivityIndicator color={theme.accentElectric} />
+          </View>
+        )}
+
+        {/* Map header overlay */}
+        <View style={styles.mapHeader}>
+          <Pressable onPress={onBack} hitSlop={10} accessibilityLabel="Back">
+            <StageIcon name="arrow-left" size={20} color={theme.textPrimary} />
+          </Pressable>
+          <View style={styles.mapTitleWrap}>
+            <Text style={[styles.mapTitle, { color: theme.textPrimary }]}>
+              {route.destinationName}
+            </Text>
+            <Text style={[styles.mapSubtitle, { color: theme.textSecondary }]}>
+              Board at {stageCleanName}
+            </Text>
+          </View>
+          <View style={[styles.themeToggle, { backgroundColor: theme.surfaceSolidSecondary }]}>
+            <StageIcon
+              name={useDark ? 'sun' : 'moon'}
+              size={18}
+              color={theme.textPrimary}
+            />
+          </View>
+        </View>
+
+        {/* Active navigation banner over map */}
+        {isNavigating && currentStep && (
+          <View style={[styles.activeNavBanner, { backgroundColor: theme.surfaceSolid, borderColor: theme.accentBright }]}>
+            <View style={[styles.turnIconBadge, { backgroundColor: theme.accentElectric }]}>
+              <StageIcon
+                name={getStepFeatherIcon(currentStep.turnDirection)}
+                size={18}
+                color={theme.textOnAccent}
+              />
+            </View>
+            <View style={styles.navBannerText}>
+              <Text style={[styles.navStepCounter, { color: theme.accentElectric }]}>
+                STEP {currentStepIndex + 1} OF {steps.length}
+              </Text>
+              <Text style={[styles.navInstruction, { color: theme.textPrimary }]}>
+                {cleanSpokenInstruction(
+                  currentStep.instruction,
+                  currentStep.instruction
+                ).replace(/\.$/, '')}
+              </Text>
+              <Text style={[styles.navSub, { color: theme.textSecondary }]}>
+                {formatWalkDistance(currentStep.distanceMeters)} ·{' '}
+                {currentStep.landmarkCue || currentStep.streetName}
+              </Text>
+            </View>
+            {isSpeaking && (
+              <View style={[styles.speakingPill, { backgroundColor: 'rgba(43, 217, 133, 0.2)' }]}>
+                <StageIcon name="volume-2" size={11} color={theme.accentElectric} />
+                <Text style={[styles.speakingPillText, { color: theme.accentElectric }]}>
+                  Speaking…
+                </Text>
+              </View>
+            )}
           </View>
         )}
       </View>
 
-      {/* Top overlay container (visible when sheet is not covering the full screen) */}
-      {!isSheetExpanded && (
-        <View style={styles.topOverlay} pointerEvents="box-none">
-          <View style={styles.topRow} pointerEvents="box-none">
-            <Pressable onPress={onBack} style={fab} accessibilityLabel="Back">
-              {fabGlass}
-              <Feather name="arrow-left" size={20} color={theme.textPrimary} />
-            </Pressable>
-            <View style={[styles.seg, GLASS.floating(theme)]}>
-              <GlassBackdrop variant="floating" />
-              {[false, true].map((dark) => (
-                <Pressable
-                  key={String(dark)}
-                  onPress={() => setUseDark(dark)}
-                  style={[
-                    styles.segItem,
-                    useDark === dark && {
-                      backgroundColor: theme.accentElectric,
-                    },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: useDark === dark }}
-                >
-                  <Text
-                    style={{
-                      fontWeight: '800',
-                      fontSize: 13,
-                      color:
-                        useDark === dark
-                          ? theme.textOnAccent
-                          : theme.textPrimary,
-                    }}
-                  >
-                    {dark ? 'Dark' : 'Map'}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-
-          {/* Active Turn-by-Turn Navigation Header Card over Map */}
-          {isNavigating && currentStep && (
-            <View
-              style={[
-                styles.activeNavCard,
-                GLASS.floating(theme),
-                { borderColor: theme.accentElectric },
-              ]}
-              accessibilityRole="summary"
-              accessibilityLabel={`Current navigation step ${currentStepIndex + 1} of ${steps.length}: ${currentStep.instruction}`}
-            >
-              <GlassBackdrop variant="floating" active />
-              <View style={styles.activeNavTop}>
-                <View
-                  style={[
-                    styles.turnIconBadge,
-                    { backgroundColor: theme.accentElectric },
-                  ]}
-                >
-                  <Feather
-                    name={getStepFeatherIcon(currentStep.turnDirection)}
-                    size={20}
-                    color={theme.textOnAccent}
-                  />
-                </View>
-                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <View style={styles.activeStepMetaRow}>
-                    <Text
-                      style={[
-                        styles.activeStepCounter,
-                        { color: theme.accentElectric },
-                      ]}
-                    >
-                      STEP {currentStepIndex + 1} OF {steps.length} ·{' '}
-                      {modeMeta.label.toUpperCase()}
-                    </Text>
-                    {isSpeaking && (
-                      <View
-                        style={[
-                          styles.speakingPill,
-                          { backgroundColor: 'rgba(43, 217, 133, 0.2)' },
-                        ]}
-                      >
-                        <Feather
-                          name="volume-2"
-                          size={11}
-                          color={theme.accentElectric}
-                        />
-                        <Text
-                          style={[
-                            styles.speakingPillText,
-                            { color: theme.accentElectric },
-                          ]}
-                        >
-                          Speaking…
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text
-                    style={[
-                      styles.activeNavInstruction,
-                      { color: theme.textPrimary },
-                    ]}
-                    numberOfLines={2}
-                  >
-                    {cleanSpokenInstruction(
-                      currentStep.instruction,
-                      currentStep.instruction
-                    ).replace(/\.$/, '')}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.activeNavSub,
-                      { color: theme.textSecondary },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {formatWalkDistance(currentStep.distanceMeters)} ·{' '}
-                    {currentStep.landmarkCue || currentStep.streetName}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.progressTrackWrap}>
-                <View
-                  style={[
-                    styles.progressTrack,
-                    { backgroundColor: theme.borderSubtle },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.progressFill,
-                      {
-                        width: `${navProgress.percent}%`,
-                        backgroundColor: theme.accentElectric,
-                      },
-                    ]}
-                  />
-                </View>
-                <View style={styles.progressMetaRow}>
-                  <Text
-                    style={{
-                      color: theme.textSecondary,
-                      fontSize: 11.5,
-                      fontWeight: '600',
-                    }}
-                  >
-                    {navProgress.percent}% ·{' '}
-                    {formatWalkDistance(navProgress.remainingMeters)} left (~
-                    {navProgress.remainingMinutes} min)
-                  </Text>
-                </View>
-              </View>
-            </View>
-          )}
-        </View>
-      )}
-
-      {/* Simplified map framing controls (only essential recenter + fit route in collapsed state) */}
-      {sheetState === 'collapsed' && (
-        <View
-          style={[styles.side, { bottom: COLLAPSED_HEIGHT + 14 }]}
-          pointerEvents="box-none"
-        >
-          <Pressable
-            style={fab}
-            accessibilityRole="button"
-            accessibilityLabel="Show whole route"
-            onPress={() =>
-              apply({
-                type: 'fit',
-                bottomPad: COLLAPSED_HEIGHT + 24,
-              })
-            }
-          >
-            {fabGlass}
-            <Feather name="maximize" size={18} color={theme.textPrimary} />
-          </Pressable>
-          <Pressable
-            style={fab}
-            accessibilityRole="button"
-            accessibilityLabel="Center on my location"
-            onPress={() => {
-              if (usingGps) apply({ type: 'center-user' });
-              else onRequestLocation();
-            }}
-          >
-            {fabGlass}
-            <Feather
-              name="crosshair"
-              size={19}
-              color={usingGps ? theme.accentElectric : theme.textSecondary}
-            />
-          </Pressable>
-        </View>
-      )}
-
-      {/* =====================================================================
-          DRAGGABLE 3-STATE FULL-SCREEN BOTTOM SHEET
-          (Collapsed -> Intermediate -> Expanded up to top safe area)
-          ===================================================================== */}
-      <Animated.View
-        style={[
-          styles.sheet,
-          GLASS.sheet(theme),
-          {
-            height: sheetFullHeight,
-            transform: [{ translateY }],
-          },
-        ]}
+      {/* =========================================================================
+          JOURNEY SUMMARY — Below map
+          ========================================================================= */}
+      <ScrollView
+        contentContainerStyle={styles.summaryScroll}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
-        <GlassBackdrop variant="sheet" />
-
-        {/* -----------------------------------------------------------------
-            ZONE A: DRAGGABLE COMPACT HEADER & SUMMARY CONTROLS
-            In the 'collapsed' state, only the first 202px (compactSection) is
-            visible at the bottom of the screen.
-            ----------------------------------------------------------------- */}
-        <View {...sheetDragResponder.panHandlers} style={styles.draggableTop}>
-          {/* 1. COMPACT CARD (Visible in Collapsed, Intermediate, and Expanded) */}
-          <View style={styles.compactSection}>
-            {/* Drag Handle Pill */}
-            <Pressable
-              onPress={handleToggleSheet}
-              hitSlop={12}
-              style={styles.grabHit}
-              accessibilityRole="button"
-              accessibilityLabel={
-                sheetState === 'collapsed'
-                  ? 'Expand directions panel'
-                  : 'Collapse directions panel'
-              }
-            >
-              <View
-                style={[styles.grab, { backgroundColor: theme.borderStrong }]}
-              />
-            </Pressable>
-
-            {/* Row 1: Destination & Boarding Stage Header + Expand/Collapse Control */}
-            <View style={styles.compactHeaderRow}>
-              <RouteNumberBadge value={route.routeNumber} size={44} />
+        {/* Journey header with route badge */}
+        <View style={styles.summaryCard}>
+          <View style={styles.summaryHeaderRow}>
+            <RouteNumberBadge value={route.routeNumber} size={48} />
+            <View style={styles.summaryInfo}>
+              <Text style={[styles.summaryDestination, { color: theme.textPrimary }]}>
+                {route.destinationName}
+              </Text>
+              <Text style={[styles.summaryRoute, { color: theme.textSecondary }]}>
+                {origin.shortName} → {route.destinationName}
+              </Text>
+            </View>
+            <View style={styles.summaryActions}>
               <Pressable
-                onPress={handleToggleSheet}
-                style={{ flex: 1, minWidth: 0, gap: 2 }}
-                accessibilityRole="button"
-                accessibilityLabel={`${route.destinationName}, board at ${stageCleanName}`}
-              >
-                <Text
-                  style={[styles.destTitle, { color: theme.textPrimary }]}
-                  numberOfLines={1}
-                >
-                  {route.destinationName}
-                </Text>
-                <Text
-                  style={[styles.stageSub, { color: theme.textSecondary }]}
-                  numberOfLines={1}
-                >
-                  Board at{' '}
-                  <Text
-                    style={{ color: theme.accentElectric, fontWeight: '700' }}
-                  >
-                    {stageCleanName}
-                  </Text>{' '}
-                  · {stage.streetAddress}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={handleToggleSheet}
+                onPress={onNavigationEnded}
                 hitSlop={10}
-                style={[
-                  styles.collapseBtn,
-                  {
-                    backgroundColor: theme.isDark
-                      ? 'rgba(255,255,255,0.07)'
-                      : 'rgba(17,22,19,0.06)',
-                    borderColor: theme.borderSubtle,
-                  },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  sheetState === 'collapsed'
-                    ? 'Expand full directions'
-                    : 'Collapse directions to map'
-                }
+                accessibilityLabel="Close"
               >
-                <Feather
-                  name={
-                    sheetState === 'collapsed' ? 'chevron-up' : 'chevron-down'
-                  }
-                  size={18}
-                  color={theme.textPrimary}
-                />
-              </Pressable>
-            </View>
-
-            {/* Row 2: Icon-Only Transport Mode Selector + Travel Time & Distance */}
-            <View style={styles.modeAndMetricsRow}>
-              <View
-                style={[
-                  styles.modeSelectorPill,
-                  {
-                    backgroundColor: theme.isDark
-                      ? 'rgba(8, 17, 13, 0.72)'
-                      : 'rgba(226, 236, 230, 0.85)',
-                    borderColor: theme.borderSubtle,
-                  },
-                ]}
-                accessibilityRole="tablist"
-                accessibilityLabel="Transport mode selector"
-              >
-                {TRANSPORT_MODE_OPTIONS.map((option) => {
-                  const selected = option.id === transportMode;
-                  const iconColor = selected
-                    ? theme.textOnAccent
-                    : theme.textSecondary;
-                  return (
-                    <Pressable
-                      key={option.id}
-                      onPress={() => handleSelectTransportMode(option.id)}
-                      hitSlop={4}
-                      style={[
-                        styles.modeIconBtn,
-                        selected && {
-                          backgroundColor: theme.accentElectric,
-                        },
-                      ]}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected }}
-                      accessibilityLabel={`${option.label} directions`}
-                      accessibilityHint={`Switch route calculation to ${option.label.toLowerCase()} mode`}
-                    >
-                      <TransportModeIcon
-                        mode={option.id}
-                        color={iconColor}
-                        size={19}
-                      />
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <Pressable
-                onPress={() => {
-                  if (sheetState === 'collapsed') {
-                    snapToState('intermediate');
-                  }
-                }}
-                style={styles.compactMetricsRight}
-                accessibilityRole="button"
-                accessibilityLabel="Expand route details"
-              >
-                {routing ? (
-                  <View style={styles.inlineLoadingRow}>
-                    <ActivityIndicator
-                      size="small"
-                      color={theme.accentElectric}
-                    />
-                    <Text
-                      style={{
-                        color: theme.textSecondary,
-                        fontSize: 13,
-                        fontWeight: '600',
-                      }}
-                    >
-                      Routing…
-                    </Text>
-                  </View>
-                ) : activeRouteOption ? (
-                  <View style={styles.compactTimeDistRow}>
-                    <Text
-                      style={[
-                        styles.compactDuration,
-                        { color: theme.accentElectric },
-                      ]}
-                    >
-                      {minutes} min
-                    </Text>
-                    <Text
-                      style={[
-                        styles.compactDistance,
-                        { color: theme.textPrimary },
-                      ]}
-                    >
-                      · {distLabel}
-                    </Text>
-                  </View>
-                ) : (
-                  <Text
-                    style={{
-                      color: theme.warningText,
-                      fontSize: 12.5,
-                      fontWeight: '600',
-                    }}
-                    numberOfLines={1}
-                  >
-                    Route unavailable
-                  </Text>
-                )}
-              </Pressable>
-            </View>
-
-            {/* Row 3: Single Primary Navigation Action + Compact Voice Toggle */}
-            <View style={styles.compactActionRow}>
-              {routeError && !routing ? (
-                <PressableScale
-                  onPress={retry}
-                  style={[
-                    styles.primaryNavBtn,
-                    { backgroundColor: theme.accentPrimary },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Retry route calculation"
-                >
-                  <Feather
-                    name="refresh-cw"
-                    size={15}
-                    color={theme.textOnAccent}
-                  />
-                  <Text
-                    style={[
-                      styles.primaryNavBtnText,
-                      { color: theme.textOnAccent },
-                    ]}
-                  >
-                    Retry Route
-                  </Text>
-                </PressableScale>
-              ) : isNavigating ? (
-                <PressableScale
-                  onPress={handleEndNavigation}
-                  style={[
-                    styles.primaryNavBtn,
-                    { backgroundColor: '#E5484D' },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel="End Navigation"
-                >
-                  <Feather name="x-circle" size={16} color="#FFFFFF" />
-                  <Text style={[styles.primaryNavBtnText, { color: '#FFFFFF' }]}>
-                    End Navigation
-                  </Text>
-                </PressableScale>
-              ) : (
-                <PressableScale
-                  onPress={handleStartNavigation}
-                  disabled={routing || !activeRouteOption}
-                  style={[
-                    styles.primaryNavBtn,
-                    {
-                      backgroundColor: theme.accentPrimary,
-                      opacity: routing || !activeRouteOption ? 0.55 : 1,
-                    },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Start Navigation"
-                >
-                  <Feather
-                    name="navigation"
-                    size={15}
-                    color={theme.textOnAccent}
-                  />
-                  <Text
-                    style={[
-                      styles.primaryNavBtnText,
-                      { color: theme.textOnAccent },
-                    ]}
-                  >
-                    Start Navigation
-                  </Text>
-                </PressableScale>
-              )}
-
-              <Pressable
-                onPress={handleToggleVoice}
-                hitSlop={6}
-                style={[
-                  styles.voiceToggleIconBtn,
-                  {
-                    backgroundColor: voiceEnabled
-                      ? 'rgba(43, 217, 133, 0.14)'
-                      : theme.isDark
-                        ? 'rgba(255, 255, 255, 0.06)'
-                        : 'rgba(17, 22, 19, 0.06)',
-                    borderColor: voiceEnabled
-                      ? 'rgba(43, 217, 133, 0.42)'
-                      : theme.borderSubtle,
-                  },
-                ]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: voiceEnabled }}
-                accessibilityLabel={
-                  voiceEnabled
-                    ? 'Mute voice guidance'
-                    : 'Enable voice guidance'
-                }
-                accessibilityHint="Toggles spoken turn-by-turn audio instructions"
-              >
-                <Feather
-                  name={
-                    voiceEnabled
-                      ? isSpeaking
-                        ? 'volume-2'
-                        : 'volume-1'
-                      : 'volume-x'
-                  }
-                  size={18}
-                  color={voiceEnabled ? theme.accentElectric : theme.textMuted}
-                />
+                <StageIcon name="x" size={18} color={theme.textSecondary} />
               </Pressable>
             </View>
           </View>
 
-          {/* ---------------------------------------------------------------
-              2. EXPANDED DETAILS (Below the 202px fold — visible when dragged up)
-              --------------------------------------------------------------- */}
-          <View
-            style={[
-              styles.expandedControlsWrap,
-              { borderTopColor: theme.borderSubtle },
-            ]}
-          >
-            {/* Detailed Summary, Alternatives & ETA Card */}
-            {activeRouteOption && routeResult && !routing && (
-              <View
-                style={[
-                  styles.summaryCard,
-                  {
-                    backgroundColor: theme.isDark
-                      ? 'rgba(18, 36, 28, 0.55)'
-                      : 'rgba(232, 245, 238, 0.75)',
-                    borderColor: theme.borderSubtle,
-                  },
-                ]}
-              >
-                <View style={styles.summaryTopRow}>
-                  <View style={styles.summaryBadgesRow}>
-                    {activeRouteOption.isQuickest && (
-                      <View
-                        style={[
-                          styles.quickestBadge,
-                          {
-                            backgroundColor: 'rgba(43, 217, 133, 0.16)',
-                            borderColor: 'rgba(43, 217, 133, 0.42)',
-                          },
-                        ]}
-                      >
-                        <Feather
-                          name="zap"
-                          size={11}
-                          color={theme.accentElectric}
-                        />
-                        <Text
-                          style={{
-                            color: theme.accentElectric,
-                            fontSize: 11,
-                            fontWeight: '700',
-                          }}
-                        >
-                          Quickest
-                        </Text>
-                      </View>
-                    )}
-                    <Text
-                      style={{
-                        color: theme.textPrimary,
-                        fontSize: 12.5,
-                        fontWeight: '700',
-                      }}
-                    >
-                      Via {activeRouteOption.viaSummary}
-                    </Text>
-                  </View>
-                  <View style={styles.summaryRightMeta}>
-                    {etaLabel && (
-                      <Text
-                        style={{
-                          color: theme.accentElectric,
-                          fontSize: 12,
-                          fontWeight: '700',
-                        }}
-                      >
-                        ETA {etaLabel}
-                      </Text>
-                    )}
-                    {voiceEnabled && displayInstruction && (
-                      <Pressable
-                        onPress={replayLastInstruction}
-                        hitSlop={8}
-                        style={[
-                          styles.replayInlineBtn,
-                          { borderColor: theme.borderSubtle },
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityLabel="Replay spoken instruction"
-                      >
-                        <Feather
-                          name="rotate-ccw"
-                          size={12}
-                          color={theme.accentElectric}
-                        />
-                      </Pressable>
-                    )}
-                  </View>
-                </View>
-
-                <Text
-                  style={{
-                    color: theme.textSecondary,
-                    fontSize: 11.5,
-                    lineHeight: 16,
-                  }}
-                >
-                  {routeResult.trafficDisclaimer}
-                </Text>
-
-                {/* Alternative routes selector when provider returns > 1 route */}
-                {routeResult.routes.length > 1 && (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.altScroll}
-                  >
-                    {routeResult.routes.map((opt, idx) => {
-                      const isSelected = idx === selectedOptionIndex;
-                      return (
-                        <Pressable
-                          key={opt.id}
-                          onPress={() => {
-                            setSelectedOptionIndex(idx);
-                            setManualStepIndex(0);
-                          }}
-                          style={[
-                            styles.altPill,
-                            {
-                              backgroundColor: isSelected
-                                ? 'rgba(43, 217, 133, 0.18)'
-                                : 'rgba(255, 255, 255, 0.05)',
-                              borderColor: isSelected
-                                ? theme.accentElectric
-                                : theme.borderSubtle,
-                            },
-                          ]}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: isSelected }}
-                        >
-                          <Text
-                            style={{
-                              color: isSelected
-                                ? theme.accentElectric
-                                : theme.textPrimary,
-                              fontSize: 12,
-                              fontWeight: '700',
-                            }}
-                          >
-                            {idx === 0
-                              ? `Fastest · ${opt.estimatedMinutes} min`
-                              : `Option ${idx + 1} · ${opt.estimatedMinutes} min`}
-                          </Text>
-                          <Text
-                            style={{
-                              color: theme.textSecondary,
-                              fontSize: 11,
-                            }}
-                            numberOfLines={1}
-                          >
-                            {formatWalkDistance(opt.totalDistanceMeters)} ·{' '}
-                            {opt.viaSummary}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </ScrollView>
-                )}
-
-                {/* Motorcycle Road-Routing Fallback Notice */}
-                {routeResult.isFallbackProfile &&
-                  routeResult.fallbackExplanation && (
-                    <View
-                      style={[
-                        styles.fallbackBox,
-                        {
-                          backgroundColor: theme.warningBg,
-                          borderColor: theme.warningBorder,
-                        },
-                      ]}
-                    >
-                      <Feather
-                        name="info"
-                        size={13}
-                        color={theme.warningText}
-                        style={{ marginTop: 1 }}
-                      />
-                      <Text
-                        style={{
-                          flex: 1,
-                          color: theme.warningText,
-                          fontSize: 11.5,
-                          lineHeight: 16,
-                        }}
-                      >
-                        {routeResult.fallbackExplanation}
-                      </Text>
-                    </View>
-                  )}
-              </View>
-            )}
-
-            {/* Secondary Utility Row: Starting Point & External Google Maps link */}
-            <View style={styles.secondaryUtilityRow}>
-              <Pressable
-                onPress={onChangeOrigin}
-                hitSlop={6}
-                style={styles.secondaryOriginLink}
-                accessibilityRole="button"
-                accessibilityLabel="Change starting point"
-              >
-                <Feather
-                  name={usingGps ? 'crosshair' : 'map-pin'}
-                  size={12}
-                  color={theme.accentElectric}
-                />
-                <Text
-                  style={{
-                    color: theme.textSecondary,
-                    fontSize: 12,
-                    flexShrink: 1,
-                  }}
-                  numberOfLines={1}
-                >
-                  From{' '}
-                  <Text style={{ color: theme.textPrimary, fontWeight: '700' }}>
-                    {usingGps ? 'Live GPS' : origin.shortName}
-                  </Text>{' '}
-                  <Text
-                    style={{ color: theme.accentElectric, fontWeight: '700' }}
-                  >
-                    · Change
-                  </Text>
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={openGoogle}
-                hitSlop={6}
-                style={styles.secondaryExtLink}
-                accessibilityRole="link"
-                accessibilityLabel="Open route in external Google Maps"
-              >
-                <Text
-                  style={{
-                    color: theme.textSecondary,
-                    fontSize: 12,
-                    fontWeight: '600',
-                  }}
-                >
-                  Google Maps
-                </Text>
-                <Feather
-                  name="external-link"
-                  size={12}
-                  color={theme.textSecondary}
-                />
-              </Pressable>
-            </View>
-
-            {/* Route error or GPS warning when expanded */}
-            {routeError && !routing && (
-              <View
-                style={[
-                  styles.errorBox,
-                  {
-                    backgroundColor: theme.warningBg,
-                    borderColor: theme.warningBorder,
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    color: theme.warningText,
-                    fontSize: 12.5,
-                    lineHeight: 17,
-                  }}
-                >
-                  {routeError} No route is drawn until a real one is returned by
-                  the routing service.
-                </Text>
-              </View>
-            )}
-
-            {locationProblem && locationMessage ? (
-              <Pressable
-                onPress={
-                  permissionBlocked && onOpenSettings
-                    ? onOpenSettings
-                    : onRequestLocation
-                }
-                accessibilityRole="button"
-              >
-                <Text
-                  style={{
-                    color: theme.warningText,
-                    fontSize: 12,
-                    lineHeight: 17,
-                  }}
-                >
-                  {locationMessage}{' '}
-                  {permissionBlocked ? 'Tap to open settings.' : 'Tap to retry.'}
-                </Text>
-              </Pressable>
-            ) : null}
-
-            {/* Turn-by-Turn Section Header */}
-            <View style={styles.stepsSectionHeader}>
-              <Text
-                style={[
-                  styles.stepsHeaderTitle,
-                  { color: theme.textSecondary },
-                ]}
-              >
-                TURN-BY-TURN DIRECTIONS ({steps.length})
+          {/* Journey stats row */}
+          <View style={styles.statsRow}>
+            <View style={[styles.stat, { backgroundColor: theme.surfaceSolidSecondary }]}>
+              <Text style={[styles.statLabel, { color: theme.textMuted }]}>ARRIVAL</Text>
+              <Text style={[styles.statValue, { color: theme.textPrimary }]}>
+                {etaLabel ?? '—'}
               </Text>
-              {isNavigating && (
-                <Text
-                  style={{
-                    color: theme.accentElectric,
-                    fontSize: 11.5,
-                    fontWeight: '700',
-                  }}
-                >
-                  Step {currentStepIndex + 1} of {steps.length} ·{' '}
-                  {navProgress.percent}%
-                </Text>
-              )}
+            </View>
+            <View style={[styles.stat, { backgroundColor: theme.surfaceSolidSecondary }]}>
+              <Text style={[styles.statLabel, { color: theme.textMuted }]}>DURATION</Text>
+              <Text style={[styles.statValue, { color: theme.textPrimary }]}>
+                {minutes != null ? `${minutes} min` : '—'}
+              </Text>
+            </View>
+            <View style={[styles.stat, { backgroundColor: theme.surfaceSolidSecondary }]}>
+              <Text style={[styles.statLabel, { color: theme.textMuted }]}>WALKING</Text>
+              <Text style={[styles.statValue, { color: theme.textPrimary }]}>
+                {distLabel}
+              </Text>
+            </View>
+          </View>
+
+          {/* Progress bar */}
+          <View style={styles.progressContainer}>
+            <View style={styles.progressRow}>
+              <Text style={[styles.progressLabel, { color: theme.textSecondary }]}>
+                JOURNEY PROGRESS
+              </Text>
+              <Text style={[styles.progressPercent, { color: theme.accentElectric }]}>
+                {navProgress.percent}%
+              </Text>
+            </View>
+            <View style={styles.progressTrack}>
+              <View
+                style={[
+                  styles.progressFill,
+                  { width: `${navProgress.percent}%`, backgroundColor: theme.accentPrimary },
+                ]}
+              />
+            </View>
+            <View style={styles.progressMeta}>
+              <Text style={[styles.progressMetaText, { color: theme.textSecondary }]}>
+                {formatWalkDistance(navProgress.remainingMeters)} remaining (~{navProgress.remainingMinutes} min)
+              </Text>
             </View>
           </View>
         </View>
 
-        {/* -----------------------------------------------------------------
-            ZONE B: INDEPENDENTLY SCROLLABLE TURN-BY-TURN DIRECTIONS LIST
-            Scrolling inside this ScrollView never drags or collapses the sheet.
-            ----------------------------------------------------------------- */}
-        <ScrollView
-          style={styles.stepsListScroll}
-          contentContainerStyle={styles.stepsListContent}
-          nestedScrollEnabled
-          showsVerticalScrollIndicator
-          keyboardShouldPersistTaps="handled"
-        >
-          {routing ? (
-            <View style={styles.emptyStepsBox}>
-              <ActivityIndicator size="small" color={theme.accentElectric} />
-              <Text style={{ color: theme.textSecondary, fontSize: 13 }}>
-                Loading turn-by-turn {modeMeta.ongoingLabel} instructions…
-              </Text>
-            </View>
-          ) : steps.length > 0 ? (
-            steps.map((s, idx) => {
-              const isCurrent = idx === currentStepIndex;
-              const cleanStepText = cleanSpokenInstruction(
-                s.instruction,
-                s.instruction
-              ).replace(/\.$/, '');
+        {/* =========================================================================
+            VERTICAL JOURNEY TIMELINE
+            ========================================================================= */}
+        <View style={styles.timelineSection}>
+          <Text style={[styles.timelineTitle, { color: theme.textPrimary }]}>
+            Journey steps
+          </Text>
+          <View style={styles.timeline}>
+            {steps.map((step, idx) => {
+              const isActive = idx === currentStepIndex;
+              const isCompleted = idx < currentStepIndex;
               return (
                 <Pressable
-                  key={s.stepNumber}
+                  key={step.stepNumber}
                   onPress={() => handleSelectStep(idx)}
-                  style={[
-                    styles.stepCardRow,
-                    {
-                      backgroundColor: isCurrent
-                        ? 'rgba(43, 217, 133, 0.15)'
-                        : theme.isDark
-                          ? 'rgba(255, 255, 255, 0.03)'
-                          : 'rgba(17, 22, 19, 0.03)',
-                      borderColor: isCurrent
-                        ? theme.accentElectric
-                        : theme.borderSubtle,
-                    },
-                  ]}
+                  hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: isCurrent }}
+                  accessibilityLabel={`Step ${step.stepNumber}: ${step.instruction}`}
                 >
-                  <View
-                    style={[
-                      styles.stepIconCircle,
-                      {
-                        backgroundColor: isCurrent
-                          ? theme.accentElectric
-                          : theme.isDark
-                            ? 'rgba(255,255,255,0.08)'
-                            : 'rgba(17,22,19,0.08)',
-                      },
-                    ]}
-                  >
-                    <Feather
-                      name={getStepFeatherIcon(s.turnDirection)}
-                      size={15}
-                      color={
-                        isCurrent ? theme.textOnAccent : theme.textSecondary
-                      }
-                    />
-                  </View>
-
-                  <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                    <View style={styles.stepTitleRow}>
-                      <Text
-                        style={{
-                          flex: 1,
-                          color: isCurrent
-                            ? theme.textPrimary
-                            : theme.textSecondary,
-                          fontFamily: isCurrent ? FONTS.bold : FONTS.semiBold,
-                          fontWeight: isCurrent ? '700' : '600',
-                          fontSize: 13.5,
-                          lineHeight: 19,
-                        }}
-                      >
-                        {s.stepNumber}. {cleanStepText}
-                      </Text>
-                      {isCurrent && (
-                        <View
-                          style={[
-                            styles.currentStepTag,
-                            { backgroundColor: theme.accentElectric },
-                          ]}
-                        >
-                          <Text
-                            style={{
-                              color: theme.textOnAccent,
-                              fontSize: 9.5,
-                              fontWeight: '800',
-                            }}
-                          >
-                            {isNavigating ? 'ACTIVE' : 'NEXT'}
-                          </Text>
-                        </View>
+                  <View style={[styles.timelineStep, { borderBottomColor: theme.borderSubtle }]}>
+                    <View style={styles.stepConnector}>
+                      {idx > 0 && (
+                        <View style={[styles.stepLine, { backgroundColor: isCompleted ? theme.accentPrimary : theme.borderSubtle }]} />
                       )}
                     </View>
-
-                    <View style={styles.stepSubMetaRow}>
-                      <Text
-                        style={{
-                          color: isCurrent
-                            ? theme.accentElectric
-                            : theme.textMuted,
-                          fontSize: 12,
-                          fontWeight: '700',
-                        }}
-                      >
-                        {formatWalkDistance(s.distanceMeters)}
-                      </Text>
-                      <Text
-                        style={{
-                          color: theme.textMuted,
-                          fontSize: 12,
-                          flex: 1,
-                        }}
-                        numberOfLines={1}
-                      >
-                        · {s.landmarkCue || s.streetName}
-                      </Text>
+                    <View style={styles.stepContent}>
+                      <View style={styles.stepMarkerRow}>
+                        <View
+                          style={[
+                            styles.stepMarker,
+                            {
+                              backgroundColor: isActive
+                                ? theme.accentPrimary
+                                : isCompleted
+                                  ? theme.accentPrimary
+                                  : theme.surfaceSolidSecondary,
+                              borderColor: isActive || isCompleted ? theme.accentPrimary : theme.borderSubtle,
+                            },
+                          ]}
+                        >
+                          <Text style={[styles.stepMarkerText, { color: isActive || isCompleted ? theme.textOnAccent : theme.textSecondary }]}>
+                            {step.stepNumber}
+                          </Text>
+                        </View>
+                        <View style={styles.stepInfo}>
+                          <Text style={[styles.stepTitle, { color: isActive ? theme.accentPrimary : theme.textPrimary }]}>
+                            {step.instruction}
+                          </Text>
+                          <Text style={[styles.stepCue, { color: theme.textSecondary }]}>
+                            {step.landmarkCue} · {formatWalkDistance(step.distanceMeters)}
+                          </Text>
+                        </View>
+                      </View>
+                      {idx < steps.length - 1 && (
+                        <View style={[styles.stepConnector, { flex: 1 }]}>
+                          <View style={[styles.stepLine, { backgroundColor: theme.borderSubtle }]} />
+                        </View>
+                      )}
                     </View>
                   </View>
                 </Pressable>
               );
-            })
-          ) : (
-            <View style={styles.emptyStepsBox}>
-              <Feather name="compass" size={18} color={theme.textMuted} />
-              <Text style={{ color: theme.textSecondary, fontSize: 13 }}>
-                Detailed turn-by-turn steps are not available for this route.
+            })}
+          </View>
+        </View>
+
+        {/* =========================================================================
+            BOARDING & ALIGHTING INFO
+            ========================================================================= */}
+        <View style={styles.detailsSection}>
+          <View style={[styles.detailRow, { borderBottomColor: theme.borderSubtle }]}>
+            <View style={[styles.detailIcon, { backgroundColor: theme.accentSoft }]}>
+              <StageIcon name="map-pin" size={16} color={theme.accentPrimary} />
+            </View>
+            <View style={styles.detailText}>
+              <Text style={[styles.detailLabel, { color: theme.textMuted }]}>BOARDING STAGE</Text>
+              <Text style={[styles.detailValue, { color: theme.textPrimary }]}>
+                {stageCleanName}
+              </Text>
+              <Text style={[styles.detailSub, { color: theme.textSecondary }]}>
+                {stage.streetAddress}
               </Text>
             </View>
+          </View>
+          <View style={[styles.detailRow, { borderBottomColor: theme.borderSubtle }]}>
+            <View style={[styles.detailIcon, { backgroundColor: theme.surfaceSolidSecondary }]}>
+              <StageIcon name="flag" size={16} color={theme.textSecondary} />
+            </View>
+            <View style={styles.detailText}>
+              <Text style={[styles.detailLabel, { color: theme.textMuted }]}>ALIGHTING</Text>
+              <Text style={[styles.detailValue, { color: theme.textPrimary }]}>
+                {route.destinationName}
+              </Text>
+            </View>
+          </View>
+          {route.popularStops.length > 1 && (
+            <View style={[styles.detailRow, { borderBottomColor: theme.borderSubtle }]}>
+              <View style={[styles.detailIcon, { backgroundColor: theme.surfaceSolidSecondary }]}>
+                <StageIcon name="shuffle" size={16} color={theme.textSecondary} />
+              </View>
+              <View style={styles.detailText}>
+                <Text style={[styles.detailLabel, { color: theme.textMuted }]}>TRANSFERS</Text>
+                <Text style={[styles.detailValue, { color: theme.textPrimary }]}>
+                  {Math.max(0, route.popularStops.length - 2)} intermediate stop(s)
+                </Text>
+              </View>
+            </View>
           )}
+        </View>
 
-          <Text
-            style={{
-              color: theme.textMuted,
-              fontSize: 10.5,
-              textAlign: 'center',
-              marginTop: 8,
-            }}
+        {/* =========================================================================
+            ACTION BUTTONS
+            ========================================================================= */}
+        <View style={styles.actionSection}>
+          <PressableScale
+            onPress={handleStartNavigation}
+            disabled={routing || !activeRouteOption}
+            style={[
+              styles.primaryButton,
+              {
+                backgroundColor: theme.accentPrimary,
+                opacity: routing || !activeRouteOption ? 0.6 : 1,
+              },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Start navigation"
           >
-            {STAGE_MAP_CONFIG.attributionText}
-          </Text>
-        </ScrollView>
-      </Animated.View>
+            <StageIcon name="navigation" size={16} color={theme.textOnAccent} />
+            <Text style={[styles.buttonLabel, { color: theme.textOnAccent }]}>
+              {isNavigating ? 'End Navigation' : 'Start Navigation'}
+            </Text>
+          </PressableScale>
+          <Pressable
+            onPress={openGoogle}
+            hitSlop={10}
+            style={[styles.secondaryButton, { borderColor: theme.accentPrimary }]}
+            accessibilityRole="button"
+            accessibilityLabel="Open in Google Maps"
+          >
+            <StageIcon name="compass" size={16} color={theme.accentPrimary} />
+            <Text style={[styles.buttonLabel, { color: theme.accentPrimary }]}>
+              Open in Google Maps
+            </Text>
+          </Pressable>
+        </View>
+
+        <View style={{ height: 20 }} />
+      </ScrollView>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  fail: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    padding: 30,
+  /* Map section */
+  mapSection: {
+    borderBottomWidth: 1,
+    overflow: 'hidden',
   },
-  retryBtn: {
-    paddingHorizontal: 16,
-    height: 40,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mapLoading: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  topOverlay: {
+  mapHeader: {
     position: 'absolute',
-    top: 10,
-    left: 14,
-    right: 14,
-    gap: 8,
-    zIndex: 15,
-  },
-  topRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  fab: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  seg: {
-    flex: 1,
-    flexDirection: 'row',
-    borderRadius: 21,
-    borderWidth: 1,
-    padding: 3,
-    height: 42,
-  },
-  segItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 18,
-  },
-  side: { position: 'absolute', right: 14, gap: 8, zIndex: 5 },
-  activeNavCard: {
-    borderRadius: 18,
-    borderWidth: 1.5,
-    padding: 12,
-    gap: 10,
-  },
-  activeNavTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  turnIconBadge: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  activeStepMetaRow: {
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingTop: 10,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    pointerEvents: 'box-none',
   },
-  activeStepCounter: {
+  mapTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  mapTitle: {
     fontFamily: FONTS.bold,
-    fontSize: 10.5,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  mapSubtitle: {
+    fontFamily: FONTS.regular,
+    fontSize: 13,
+    marginTop: 2,
+  },
+  themeToggle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    marginLeft: 8,
+  },
+  /* Active navigation banner */
+  activeNavBanner: {
+    position: 'absolute',
+    bottom: 12,
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    padding: 12,
+    ...SHADOW.card,
+  },
+  turnIconBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navBannerText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  navStepCounter: {
+    fontFamily: FONTS.bold,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  navInstruction: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 14,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  navSub: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    marginTop: 1,
   },
   speakingPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 7,
+    paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 999,
+    borderRadius: 12,
   },
   speakingPillText: {
+    fontFamily: FONTS.bold,
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
   },
-  activeNavInstruction: {
+  /* Map loading */
+  mapLoading: {
+    position: 'absolute',
+    inset: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fail: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  retryBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    marginTop: 12,
+  },
+  /* Summary section */
+  summaryScroll: {
+    paddingBottom: 20,
+  },
+  summaryCard: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 16,
+  },
+  summaryHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginBottom: 16,
+  },
+  summaryInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  summaryDestination: {
     fontFamily: FONTS.extraBold,
-    fontSize: 15.5,
-    lineHeight: 20,
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+  },
+  summaryRoute: {
+    fontFamily: FONTS.regular,
+    fontSize: 13,
+    marginTop: 2,
+  },
+  summaryActions: {
+    alignSelf: 'flex-start',
+  },
+  /* Stats row */
+  statsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 16,
+  },
+  stat: {
+    flex: 1,
+    padding: 12,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  statLabel: {
+    fontFamily: FONTS.bold,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    marginBottom: 4,
+  },
+  statValue: {
+    fontFamily: FONTS.bold,
+    fontSize: 15,
     fontWeight: '800',
   },
-  activeNavSub: {
-    fontFamily: FONTS.medium,
-    fontSize: 12,
+  /* Progress */
+  progressContainer: {
+    marginBottom: 20,
   },
-  progressTrackWrap: {
-    gap: 5,
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  progressLabel: {
+    fontFamily: FONTS.bold,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  progressPercent: {
+    fontFamily: FONTS.bold,
+    fontSize: 13,
+    fontWeight: '800',
   },
   progressTrack: {
-    height: 5,
+    height: 6,
     borderRadius: 3,
+    backgroundColor: 'rgba(128,128,128,0.2)',
     overflow: 'hidden',
   },
   progressFill: {
-    height: '100%',
+    height: 6,
     borderRadius: 3,
   },
-  progressMetaRow: {
-    flexDirection: 'row',
+  progressMeta: {
+    marginTop: 4,
     alignItems: 'center',
-    justifyContent: 'space-between',
   },
-  sheet: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 20,
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  draggableTop: {
-    paddingHorizontal: 18,
-  },
-  compactSection: {
-    height: COLLAPSED_HEIGHT,
-    paddingTop: 4,
-    paddingBottom: 12,
-    justifyContent: 'space-between',
-  },
-  grabHit: {
-    alignSelf: 'center',
-    paddingVertical: 5,
-    paddingHorizontal: 32,
-  },
-  grab: {
-    width: 42,
-    height: 4.5,
-    borderRadius: 3,
-  },
-  compactHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
-  },
-  destTitle: {
-    fontFamily: FONTS.extraBold,
-    fontSize: 17,
-    lineHeight: 21,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-  },
-  stageSub: {
-    fontFamily: FONTS.medium,
+  progressMetaText: {
+    fontFamily: FONTS.regular,
     fontSize: 12,
-    lineHeight: 16,
   },
-  collapseBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+  /* Timeline */
+  timelineSection: {
+    paddingHorizontal: 20,
+    paddingBottom: 16,
   },
-  modeAndMetricsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  modeSelectorPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 3,
-    gap: 4,
-  },
-  modeIconBtn: {
-    minWidth: 44,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-  },
-  compactMetricsRight: {
-    flex: 1,
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-  },
-  inlineLoadingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    minHeight: 24,
-  },
-  compactTimeDistRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 5,
-  },
-  compactDuration: {
-    fontFamily: FONTS.extraBold,
-    fontSize: 20,
-    lineHeight: 24,
-    fontWeight: '800',
-    letterSpacing: -0.4,
-  },
-  compactDistance: {
+  timelineTitle: {
     fontFamily: FONTS.bold,
-    fontSize: 14.5,
-    lineHeight: 19,
+    fontSize: 16,
     fontWeight: '700',
+    marginBottom: 12,
   },
-  compactActionRow: {
+  timeline: {
+    gap: 0,
+  },
+  timelineStep: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
   },
-  primaryNavBtn: {
+  stepConnector: {
+    width: 2,
+    alignSelf: 'center',
+  },
+  stepLine: {
+    width: 2,
+  },
+  stepContent: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    height: 44,
-    borderRadius: 14,
-    paddingHorizontal: 16,
+    minWidth: 0,
   },
-  primaryNavBtnText: {
-    fontFamily: FONTS.bold,
-    fontSize: 14.5,
-    fontWeight: '800',
-  },
-  voiceToggleIconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  expandedControlsWrap: {
-    borderTopWidth: 1,
-    paddingTop: 12,
-    paddingBottom: 8,
-    gap: 10,
-  },
-  summaryCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 11,
-    gap: 7,
-  },
-  summaryTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  summaryBadgesRow: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 7,
-  },
-  summaryRightMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  replayInlineBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickestBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  altScroll: {
-    gap: 8,
-    paddingTop: 2,
-  },
-  altPill: {
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 11,
-    borderWidth: 1,
-    maxWidth: 200,
-    gap: 2,
-  },
-  fallbackBox: {
+  stepMarkerRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 7,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  secondaryUtilityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 10,
-    paddingHorizontal: 2,
   },
-  secondaryOriginLink: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 3,
-  },
-  secondaryExtLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 3,
-  },
-  errorBox: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 10,
-  },
-  stepsSectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 2,
-  },
-  stepsHeaderTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-  },
-  stepsListScroll: {
-    flex: 1,
-  },
-  stepsListContent: {
-    paddingHorizontal: 18,
-    paddingTop: 4,
-    paddingBottom: 28,
-    gap: 8,
-  },
-  emptyStepsBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 18,
-    paddingHorizontal: 12,
-  },
-  stepCardRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 11,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
-    borderRadius: 13,
-    borderWidth: 1,
-  },
-  stepIconCircle: {
+  stepMarker: {
     width: 30,
     height: 30,
-    borderRadius: 10,
+    borderRadius: 15,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 1,
+    flexShrink: 0,
   },
-  stepTitleRow: {
+  stepMarkerText: {
+    fontFamily: FONTS.bold,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  stepInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  stepTitle: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  stepCue: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+  },
+  /* Details */
+  detailsSection: {
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+  },
+  detailRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 8,
+    gap: 10,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
   },
-  currentStepTag: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
+  detailIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
-  stepSubMetaRow: {
+  detailText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  detailLabel: {
+    fontFamily: FONTS.bold,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    marginBottom: 2,
+  },
+  detailValue: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  detailSub: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    marginTop: 1,
+  },
+  /* Action buttons */
+  actionSection: {
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    gap: 10,
+  },
+  primaryButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: RADIUS.xl,
+    height: 56,
+  },
+  secondaryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: RADIUS.xl,
+    height: 56,
+    borderWidth: 1,
+  },
+  buttonLabel: {
+    fontFamily: FONTS.bold,
+    fontSize: 15,
+    fontWeight: '800',
   },
 });

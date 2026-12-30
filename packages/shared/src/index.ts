@@ -6,6 +6,8 @@ export * from './logic/routeFinder';
 export * from './logic/osrmClient';
 export * from './logic/multiModeRouter';
 export * from './logic/nominatimClient';
+export * from './logic/preferences';
+export * from './logic/journeyEstimate';
 
 
 

@@ -1,48 +1,66 @@
-:root {
-  /* Architectural Neutral Light Surfaces (Aligned with Mobile LIGHT_THEME_COLORS) */
-  --stage-canvas: #F5F6F4;
+/* ==========================================================================
+   STAGE Nairobi — Shared Design Tokens
+   Brand greens are preserved from the original STAGE system:
+   deep green #0E7544, signal green #00B84C, bright green #1ED777 / #16E065,
+   accent #2BD985 in dark surfaces. Semantic tokens below map those brand
+   colours into accessible Light and Dark themes.
+   Attribute selector: data-theme="night" = dark, data-theme="daylight" = light.
+   ========================================================================== */
+
+:root,
+[data-theme='daylight'] {
+  /* Core surfaces */
+  --stage-canvas: #F3F6F4;
   --stage-surface-primary: #FFFFFF;
-  --stage-surface-secondary: #ECEFEC;
-  --stage-surface-recessed: #DFE7E1;
+  --stage-surface-secondary: #EAF0EC;
+  --stage-surface-recessed: #DFE8E2;
   --stage-surface-elevated: #FFFFFF;
-  --stage-border-subtle: #E4E8E5;
-  --stage-border-strong: #C5D1C9;
+  --stage-surface-inset: #DFE8E2;
+  --stage-surface-inverse: #101613;
+  --stage-border-subtle: rgba(16, 22, 19, 0.08);
+  --stage-border-strong: rgba(16, 22, 19, 0.16);
 
-  /* Deep Tarmac & Ink Typography */
-  --stage-ink-primary: #111613;
-  --stage-ink-secondary: #5F6B66;
-  --stage-ink-muted: #88938E;
-  --stage-ink-on-dark: #ECF0EE;
-  --stage-ink-muted-on-dark: #9AA6A0;
+  /* Typography */
+  --stage-ink-primary: #101613;
+  --stage-ink-secondary: #5B6862;
+  --stage-ink-muted: #87938D;
+  --stage-ink-on-dark: #F0F5F2;
+  --stage-ink-muted-on-dark: #A5B4AD;
 
-  /* Dark / Signage Surfaces */
+  /* Dark / signage surfaces (used by maps and contrast bands in both themes) */
   --stage-night-canvas: #0E1211;
   --stage-night-surface: #151B19;
   --stage-night-elevated: #1D2522;
   --stage-night-border: #232C28;
 
-  /* STAGE Signal Green & Electric Accent (Mobile Aligned) */
+  /* STAGE brand greens */
   --stage-green: #0E7544;
-  --stage-green-hover: #0a5c35;
+  --stage-green-hover: #0A5C35;
   --stage-green-bright: #1ED777;
+  --stage-green-signal: #00B84C;
+  --stage-green-signal-bright: #16E065;
   --stage-green-tint: #E2F5EA;
   --stage-green-dark-tint: rgba(43, 217, 133, 0.12);
-  --stage-accent-electric: #1ED777;
+  --stage-accent-electric: #0E7544;
+  --stage-accent-bright: #1ED777;
+  --stage-on-accent: #FFFFFF;
   --stage-badge-bg: #0E7544;
   --stage-badge-text: #FFFFFF;
 
-  /* Honest Status & Wayfinding Accents */
+  /* Honest status accents */
   --stage-amber: #B45309;
   --stage-amber-bg: #FEF3C7;
-  --stage-amber-border: #F59E0B;
+  --stage-amber-border: rgba(245, 158, 11, 0.45);
   --stage-blue: #2563EB;
   --stage-blue-bg: #DBEAFE;
+  --stage-danger: #B91C1C;
+  --stage-danger-bg: #FEE2E2;
 
-  /* Typography - Standardized to Inter */
+  /* Fonts */
   --stage-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --stage-font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
 
-  /* Spacing (matching mobile tokens) */
+  /* Spacing */
   --space-xxs: 4px;
   --space-xs: 8px;
   --space-sm: 12px;
@@ -51,81 +69,138 @@
   --space-xl: 28px;
   --space-xxl: 48px;
 
-  /* Border Radius */
-  --radius-xs: 6px;
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
-  --radius-xl: 24px;
+  /* Radius scale */
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --radius-xxl: 34px;
   --radius-pill: 999px;
 
-  /* Elevation & Depth */
-  --shadow-card: 0 4px 14px rgba(0, 0, 0, 0.06);
-  --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.12);
-  --shadow-focus: 0 0 0 3px rgba(30, 215, 119, 0.35);
+  /* Elevation */
+  --shadow-card: 0 8px 24px -10px rgba(10, 24, 18, 0.16), 0 2px 6px rgba(10, 24, 18, 0.05);
+  --shadow-elevated: 0 18px 40px -14px rgba(10, 24, 18, 0.28), 0 4px 12px rgba(10, 24, 18, 0.08);
+  --shadow-accent: 0 10px 26px -10px rgba(14, 117, 68, 0.45);
+  --shadow-focus: 0 0 0 3px rgba(14, 117, 68, 0.35);
 
-  /* Glassmorphism Tokens (Light / Daylight Mode) */
-  --stage-glass-bg-card: rgba(255, 255, 255, 0.58);
-  --stage-glass-bg-panel: rgba(255, 255, 255, 0.64);
-  --stage-glass-bg-floating: rgba(255, 255, 255, 0.68);
-  --stage-glass-bg-sheet: rgba(255, 255, 255, 0.78);
-  --stage-glass-bg-fallback: rgba(255, 255, 255, 0.96);
-  --stage-glass-sheen-card: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.82) 0%,
-    rgba(235, 248, 241, 0.54) 48%,
-    rgba(255, 255, 255, 0.62) 100%
-  );
-  --stage-glass-sheen-selected: linear-gradient(
-    135deg,
-    rgba(30, 215, 119, 0.14) 0%,
-    rgba(255, 255, 255, 0.72) 50%,
-    rgba(226, 245, 234, 0.65) 100%
-  );
-  --stage-glass-sheen-panel: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.88) 0%,
-    rgba(230, 246, 238, 0.60) 50%,
-    rgba(255, 255, 255, 0.68) 100%
-  );
-  --stage-glass-sheen-floating: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.84) 0%,
-    rgba(240, 249, 244, 0.68) 100%
-  );
-  --stage-glass-border: rgba(17, 22, 19, 0.11);
-  --stage-glass-border-strong: rgba(17, 22, 19, 0.18);
-  --stage-glass-highlight: rgba(255, 255, 255, 0.90);
-  --stage-glass-highlight-edge: rgba(255, 255, 255, 0.95);
-  --stage-glass-shadow: 0 10px 28px -6px rgba(14, 34, 24, 0.10),
-    0 2px 8px rgba(14, 34, 24, 0.05),
-    inset 0 1px 0 0 var(--stage-glass-highlight);
-  --stage-glass-shadow-floating: 0 14px 34px -6px rgba(14, 34, 24, 0.16),
-    0 4px 12px rgba(14, 34, 24, 0.08),
-    inset 0 1px 0 0 var(--stage-glass-highlight);
-  --stage-glass-glow: 0 10px 28px -6px rgba(14, 117, 68, 0.18),
-    0 0 18px rgba(30, 215, 119, 0.22),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.92);
-  --stage-glass-blur-card: 14px;
-  --stage-glass-blur-floating: 20px;
-  --stage-glass-blur-sheet: 24px;
+  /* Selective translucency (reserved for floating nav, map sheets, headers) */
+  --stage-glass-bg-card: rgba(255, 255, 255, 0.94);
+  --stage-glass-bg-panel: rgba(255, 255, 255, 0.95);
+  --stage-glass-bg-floating: rgba(255, 255, 255, 0.93);
+  --stage-glass-bg-sheet: rgba(255, 255, 255, 0.97);
+  --stage-glass-bg-fallback: #FFFFFF;
+  --stage-glass-sheen-card: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.94) 100%);
+  --stage-glass-sheen-selected: linear-gradient(135deg, rgba(226, 245, 234, 0.96) 0%, rgba(255, 255, 255, 0.97) 60%);
+  --stage-glass-sheen-panel: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 251, 249, 0.95) 100%);
+  --stage-glass-sheen-floating: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(248, 251, 249, 0.93) 100%);
+  --stage-glass-border: rgba(16, 22, 19, 0.09);
+  --stage-glass-border-strong: rgba(16, 22, 19, 0.14);
+  --stage-glass-highlight: rgba(255, 255, 255, 0.95);
+  --stage-glass-highlight-edge: rgba(255, 255, 255, 0.98);
+  --stage-glass-shadow: var(--shadow-card);
+  --stage-glass-shadow-floating: var(--shadow-elevated);
+  --stage-glass-glow: 0 0 0 1.5px rgba(14, 117, 68, 0.42), var(--shadow-card);
+  --stage-glass-blur-card: 8px;
+  --stage-glass-blur-floating: 16px;
+  --stage-glass-blur-sheet: 18px;
   --stage-ambient-gradient: radial-gradient(
-      circle at 86% 10%,
-      rgba(30, 215, 119, 0.22) 0%,
-      rgba(16, 185, 129, 0.09) 36%,
-      transparent 66%
-    ),
-    radial-gradient(
-      circle at 12% 46%,
-      rgba(20, 184, 166, 0.16) 0%,
-      rgba(14, 117, 68, 0.07) 40%,
-      transparent 68%
-    ),
-    radial-gradient(
-      circle at 82% 84%,
-      rgba(30, 215, 119, 0.18) 0%,
+      circle at 88% 6%,
+      rgba(30, 215, 119, 0.16) 0%,
+      rgba(16, 185, 129, 0.05) 34%,
       transparent 62%
+    ),
+    radial-gradient(
+      circle at 8% 42%,
+      rgba(14, 117, 68, 0.07) 0%,
+      transparent 48%
     );
+
+  /* Map surfaces */
+  --stage-map-canvas: #E7EFEA;
+  --stage-map-grid: #D5E2DA;
+  --stage-map-corridor: #B8CEC1;
+
+  /* Inputs (theme-aware, accessible contrast) */
+  --stage-input-bg: #FFFFFF;
+  --stage-input-border: rgba(16, 22, 19, 0.12);
+  --stage-input-border-focus: #0E7544;
+  --stage-input-text: #101613;
+  --stage-input-placeholder: #87938D;
+
+  /* Component system: surfaces, radii, spacing, iconography and states */
+  --stage-card-bg: var(--stage-surface-primary);
+  --stage-card-bg-elevated: var(--stage-surface-elevated);
+  --stage-card-bg-muted: var(--stage-surface-secondary);
+  --stage-card-border: var(--stage-border-subtle);
+  --stage-card-border-selected: var(--stage-accent-electric);
+  --stage-card-radius: 22px;
+  --stage-card-radius-compact: 16px;
+  --stage-sheet-bg: var(--stage-surface-primary);
+  --stage-sheet-border: var(--stage-border-subtle);
+  --stage-sheet-radius: 28px;
+  --stage-control-radius: 16px;
+  --stage-chip-radius: 999px;
+  --stage-icon-btn-size: 36px;
+  --stage-icon-btn-radius: 12px;
+  --stage-icon-disc-size: 38px;
+  --stage-card-padding-x: 15px;
+  --stage-card-padding-y: 15px;
+  --stage-card-gap: 14px;
+  --stage-row-gap: 10px;
+  --stage-section-gap: 20px;
+  --stage-card-shadow: var(--shadow-card);
+  --stage-card-shadow-selected: 0 0 0 1.5px var(--stage-accent-electric), var(--shadow-card);
+  --stage-sheet-shadow: 0 -14px 32px -18px rgba(4, 28, 16, 0.35);
+  --stage-nav-bg: var(--stage-surface-primary);
+  --stage-nav-border: var(--stage-border-subtle);
+  --stage-nav-shadow: 0 16px 34px -14px rgba(8, 40, 24, 0.3),
+    0 3px 9px rgba(8, 40, 24, 0.08);
+
+  /* Shared component states (selected = active nav / saved / filter) */
+  --stage-selected-bg: var(--stage-green-tint);
+  --stage-selected-border: rgba(14, 117, 68, 0.26);
+  --stage-selected-text: #0E7544;
+  --stage-selected-icon: #0E7544;
+  --stage-unselected-bg: var(--stage-surface-primary);
+  --stage-unselected-border: var(--stage-border-subtle);
+  --stage-unselected-text: var(--stage-ink-secondary);
+  --stage-unselected-icon: var(--stage-ink-secondary);
+  --stage-icon-disc-bg: var(--stage-green-tint);
+  --stage-icon-disc-fg: #0E7544;
+
+  /* Alert tones */
+  --stage-alert-info-bg: var(--stage-surface-secondary);
+  --stage-alert-info-border: var(--stage-border-subtle);
+  --stage-alert-info-fg: var(--stage-ink-secondary);
+  --stage-alert-info-icon: #0E7544;
+  --stage-alert-warning-bg: var(--stage-amber-bg);
+  --stage-alert-warning-border: var(--stage-amber-border);
+  --stage-alert-warning-fg: var(--stage-amber);
+  --stage-alert-warning-icon: var(--stage-amber);
+  --stage-alert-success-bg: var(--stage-green-tint);
+  --stage-alert-success-border: rgba(14, 117, 68, 0.26);
+  --stage-alert-success-fg: #0E7544;
+  --stage-alert-success-icon: #0E7544;
+  --stage-alert-danger-bg: var(--stage-danger-bg);
+  --stage-alert-danger-border: rgba(185, 28, 28, 0.24);
+  --stage-alert-danger-fg: var(--stage-danger);
+  --stage-alert-danger-icon: var(--stage-danger);
+
+  /* Icon sizing scale (Phosphor regular actions; fill for selected states) */
+  --stage-icon-xs: 12px;
+  --stage-icon-sm: 14px;
+  --stage-icon-md: 16px;
+  --stage-icon-lg: 20px;
+  --stage-icon-xl: 24px;
+  --stage-icon-hero: 28px;
+
+  /* Component typography scale */
+  --stage-text-eyebrow-size: 10px;
+  --stage-text-eyebrow-tracking: 1.2px;
+  --stage-text-card-title-size: 16.5px;
+  --stage-text-card-meta-size: 11.5px;
+  --stage-text-badge-size: 11px;
 
   /* Motion */
   --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
@@ -135,90 +210,122 @@
 
 [data-theme='night'] {
   --stage-canvas: #070D0B;
-  --stage-surface-primary: rgba(16, 28, 23, 0.48);
-  --stage-surface-secondary: rgba(22, 38, 31, 0.44);
-  --stage-surface-recessed: #050908;
-  --stage-surface-elevated: rgba(16, 28, 23, 0.46);
-  --stage-border-subtle: rgba(255, 255, 255, 0.12);
-  --stage-border-strong: rgba(255, 255, 255, 0.20);
+  --stage-surface-primary: #111A16;
+  --stage-surface-secondary: #1B2822;
+  --stage-surface-recessed: #0B1310;
+  --stage-surface-elevated: #16211C;
+  --stage-surface-inset: #0B1310;
+  --stage-surface-inverse: #F0F5F2;
+  --stage-border-subtle: rgba(255, 255, 255, 0.09);
+  --stage-border-strong: rgba(255, 255, 255, 0.18);
   --stage-ink-primary: #F0F5F2;
   --stage-ink-secondary: #A5B4AD;
   --stage-ink-muted: #73827B;
   --stage-green: #2BD985;
   --stage-green-hover: #1FA868;
   --stage-green-bright: #2BD985;
-  --stage-green-tint: rgba(43, 217, 133, 0.16);
+  --stage-green-tint: rgba(43, 217, 133, 0.14);
   --stage-accent-electric: #2BD985;
+  --stage-accent-bright: #2BD985;
+  --stage-on-accent: #05140C;
   --stage-badge-bg: #1FA868;
   --stage-badge-text: #FFFFFF;
   --stage-amber: #F5B73B;
-  --stage-amber-bg: rgba(51, 36, 11, 0.56);
-  --stage-amber-border: rgba(245, 183, 59, 0.42);
-  --shadow-card: 0 10px 28px -6px rgba(0, 0, 0, 0.52);
-  --shadow-elevated: 0 14px 34px -6px rgba(0, 0, 0, 0.62);
+  --stage-amber-bg: rgba(51, 36, 11, 0.72);
+  --stage-amber-border: rgba(245, 183, 59, 0.38);
+  --stage-blue: #60A5FA;
+  --stage-blue-bg: rgba(59, 130, 246, 0.16);
+  --stage-danger: #F87171;
+  --stage-danger-bg: rgba(239, 68, 68, 0.16);
+  --shadow-card: 0 8px 24px -10px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.28);
+  --shadow-elevated: 0 18px 40px -14px rgba(0, 0, 0, 0.7), 0 4px 12px rgba(0, 0, 0, 0.36);
+  --shadow-accent: 0 10px 26px -10px rgba(43, 217, 133, 0.36);
+  --shadow-focus: 0 0 0 3px rgba(43, 217, 133, 0.4);
 
-  /* Glassmorphism Tokens (Dark / Night Mode) */
-  --stage-glass-bg-card: rgba(16, 28, 23, 0.42);
-  --stage-glass-bg-panel: rgba(18, 33, 27, 0.46);
-  --stage-glass-bg-floating: rgba(14, 25, 20, 0.56);
-  --stage-glass-bg-sheet: rgba(12, 22, 18, 0.66);
-  --stage-glass-bg-fallback: rgba(18, 28, 24, 0.95);
-  --stage-glass-sheen-card: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.11) 0%,
-    rgba(43, 217, 133, 0.05) 38%,
-    rgba(10, 19, 15, 0.44) 100%
-  );
-  --stage-glass-sheen-selected: linear-gradient(
-    135deg,
-    rgba(43, 217, 133, 0.16) 0%,
-    rgba(255, 255, 255, 0.08) 42%,
-    rgba(12, 24, 19, 0.50) 100%
-  );
-  --stage-glass-sheen-panel: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.14) 0%,
-    rgba(43, 217, 133, 0.065) 42%,
-    rgba(12, 22, 18, 0.48) 100%
-  );
-  --stage-glass-sheen-floating: linear-gradient(
-    180deg,
-    rgba(32, 54, 45, 0.58) 0%,
-    rgba(11, 20, 16, 0.66) 100%
-  );
-  --stage-glass-border: rgba(255, 255, 255, 0.14);
-  --stage-glass-border-strong: rgba(255, 255, 255, 0.22);
-  --stage-glass-highlight: rgba(255, 255, 255, 0.22);
-  --stage-glass-highlight-edge: rgba(255, 255, 255, 0.30);
-  --stage-glass-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.56),
-    0 4px 10px rgba(0, 0, 0, 0.32),
-    inset 0 1px 0 0 var(--stage-glass-highlight),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.04);
-  --stage-glass-shadow-floating: 0 16px 36px -6px rgba(0, 0, 0, 0.66),
-    0 4px 14px rgba(0, 0, 0, 0.40),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.05);
-  --stage-glass-glow: 0 12px 30px -6px rgba(0, 0, 0, 0.56),
-    0 0 22px rgba(43, 217, 133, 0.24),
-    inset 0 1px 0 0 rgba(110, 242, 178, 0.38);
+  --stage-glass-bg-card: rgba(17, 26, 22, 0.92);
+  --stage-glass-bg-panel: rgba(22, 33, 28, 0.94);
+  --stage-glass-bg-floating: rgba(17, 26, 22, 0.93);
+  --stage-glass-bg-sheet: rgba(14, 22, 18, 0.97);
+  --stage-glass-bg-fallback: #111A16;
+  --stage-glass-sheen-card: linear-gradient(180deg, rgba(22, 33, 28, 0.96) 0%, rgba(17, 26, 22, 0.94) 100%);
+  --stage-glass-sheen-selected: linear-gradient(135deg, rgba(43, 217, 133, 0.16) 0%, rgba(17, 26, 22, 0.96) 58%);
+  --stage-glass-sheen-panel: linear-gradient(180deg, rgba(22, 33, 28, 0.97) 0%, rgba(17, 26, 22, 0.94) 100%);
+  --stage-glass-sheen-floating: linear-gradient(180deg, rgba(22, 33, 28, 0.97) 0%, rgba(14, 22, 18, 0.94) 100%);
+  --stage-glass-border: rgba(255, 255, 255, 0.1);
+  --stage-glass-border-strong: rgba(255, 255, 255, 0.16);
+  --stage-glass-highlight: rgba(255, 255, 255, 0.14);
+  --stage-glass-highlight-edge: rgba(255, 255, 255, 0.2);
+  --stage-glass-shadow: var(--shadow-card);
+  --stage-glass-shadow-floating: var(--shadow-elevated);
+  --stage-glass-glow: 0 0 0 1.5px rgba(43, 217, 133, 0.55), var(--shadow-card);
+  --stage-glass-blur-card: 8px;
+  --stage-glass-blur-floating: 16px;
+  --stage-glass-blur-sheet: 18px;
   --stage-ambient-gradient: radial-gradient(
-      circle at 88% 8%,
-      rgba(43, 217, 133, 0.25) 0%,
-      rgba(16, 185, 129, 0.10) 36%,
-      transparent 66%
+      circle at 88% 4%,
+      rgba(43, 217, 133, 0.14) 0%,
+      rgba(16, 185, 129, 0.05) 34%,
+      transparent 60%
     ),
     radial-gradient(
-      circle at 10% 44%,
-      rgba(20, 184, 166, 0.19) 0%,
-      rgba(43, 217, 133, 0.07) 40%,
-      transparent 68%
-    ),
-    radial-gradient(
-      circle at 84% 82%,
-      rgba(43, 217, 133, 0.21) 0%,
-      rgba(14, 117, 68, 0.08) 42%,
-      transparent 68%
+      circle at 6% 44%,
+      rgba(20, 184, 166, 0.08) 0%,
+      transparent 48%
     );
+
+  --stage-map-canvas: #0A110F;
+  --stage-map-grid: #14221E;
+  --stage-map-corridor: #1E352E;
+
+  --stage-input-bg: #16211C;
+  --stage-input-border: rgba(255, 255, 255, 0.14);
+  --stage-input-border-focus: #2BD985;
+  --stage-input-text: #F0F5F2;
+  --stage-input-placeholder: #73827B;
+
+  /* Component system (dark) */
+  --stage-card-bg: var(--stage-surface-primary);
+  --stage-card-bg-elevated: var(--stage-surface-elevated);
+  --stage-card-bg-muted: var(--stage-surface-secondary);
+  --stage-card-border: var(--stage-border-subtle);
+  --stage-card-border-selected: var(--stage-accent-electric);
+  --stage-sheet-bg: var(--stage-surface-primary);
+  --stage-sheet-border: var(--stage-border-subtle);
+  --stage-card-shadow: 0 14px 30px -18px rgba(0, 0, 0, 0.75);
+  --stage-card-shadow-selected: 0 0 0 1.5px var(--stage-accent-electric),
+    0 14px 30px -18px rgba(0, 0, 0, 0.75);
+  --stage-sheet-shadow: 0 -14px 32px -18px rgba(0, 0, 0, 0.7);
+  --stage-nav-bg: var(--stage-surface-primary);
+  --stage-nav-border: var(--stage-border-subtle);
+  --stage-nav-shadow: 0 16px 34px -14px rgba(0, 0, 0, 0.7),
+    0 3px 9px rgba(0, 0, 0, 0.4);
+  --stage-selected-bg: rgba(43, 217, 133, 0.14);
+  --stage-selected-border: rgba(43, 217, 133, 0.36);
+  --stage-selected-text: #2BD985;
+  --stage-selected-icon: #2BD985;
+  --stage-unselected-bg: var(--stage-surface-primary);
+  --stage-unselected-border: var(--stage-border-subtle);
+  --stage-unselected-text: var(--stage-ink-secondary);
+  --stage-unselected-icon: var(--stage-ink-secondary);
+  --stage-icon-disc-bg: rgba(43, 217, 133, 0.14);
+  --stage-icon-disc-fg: #2BD985;
+
+  --stage-alert-info-bg: var(--stage-surface-secondary);
+  --stage-alert-info-border: var(--stage-border-subtle);
+  --stage-alert-info-fg: var(--stage-ink-secondary);
+  --stage-alert-info-icon: #2BD985;
+  --stage-alert-warning-bg: var(--stage-amber-bg);
+  --stage-alert-warning-border: var(--stage-amber-border);
+  --stage-alert-warning-fg: var(--stage-amber);
+  --stage-alert-warning-icon: var(--stage-amber);
+  --stage-alert-success-bg: rgba(43, 217, 133, 0.14);
+  --stage-alert-success-border: rgba(43, 217, 133, 0.36);
+  --stage-alert-success-fg: #2BD985;
+  --stage-alert-success-icon: #2BD985;
+  --stage-alert-danger-bg: var(--stage-danger-bg);
+  --stage-alert-danger-border: rgba(248, 113, 113, 0.34);
+  --stage-alert-danger-fg: var(--stage-danger);
+  --stage-alert-danger-icon: var(--stage-danger);
 }
 
 *,
@@ -236,6 +343,11 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  color-scheme: light;
+}
+
+html[data-theme='night'] {
+  color-scheme: dark;
 }
 
 body {
@@ -275,4 +387,3 @@ button {
     scroll-behavior: auto !important;
   }
 }
-

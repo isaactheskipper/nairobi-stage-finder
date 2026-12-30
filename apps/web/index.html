@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="night">
+<html lang="en" data-theme="daylight">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -29,6 +29,30 @@
       href="/apple-touch-icon.png"
     />
     <title>STAGE — Nairobi Public Transport &amp; Boarding Stage Finder</title>
+    <script>
+      // Resolve persisted System/Light/Dark preference before first paint to avoid a theme flash.
+      (function () {
+        try {
+          var pref =
+            localStorage.getItem('stage.web.theme.v2') ||
+            localStorage.getItem('stage.web.theme.v1');
+          if (pref === 'daylight' || pref === 'light') pref = 'light';
+          else if (pref === 'night' || pref === 'dark') pref = 'dark';
+          else pref = 'system';
+          var dark =
+            pref === 'dark' ||
+            (pref === 'system' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.setAttribute(
+            'data-theme',
+            dark ? 'night' : 'daylight'
+          );
+        } catch (e) {
+          document.documentElement.setAttribute('data-theme', 'daylight');
+        }
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

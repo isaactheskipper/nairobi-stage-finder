@@ -1,14 +1,13 @@
 import React from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
-  AlertTriangle,
   ArrowUpRight,
   Bookmark,
   Bus,
   Footprints,
   MapPin,
   Navigation,
-} from 'lucide-react';
+} from './icons';
 import { SearchMatchResult } from '@stage/shared';
 
 interface RouteResultsListProps {
@@ -86,75 +85,68 @@ export const RouteResultsList: React.FC<RouteResultsListProps> = ({
                 duration: shouldReduceMotion ? 0 : 0.22,
                 delay: shouldReduceMotion ? 0 : idx * 0.03,
               }}
-              className={`route-card ${
-                isSelected ? 'route-card--selected' : ''
+              className={`d-route-card ${
+                isSelected ? 'd-route-card--selected' : ''
               }`}
               onClick={() => onSelectRoute(item)}
             >
-              <div className="route-card__top">
-                <div className="route-card__identity">
+              <div className="d-route-card__top">
+                <div className="d-route-card__identity">
                   {/* Route Number Square Badge matching Mobile RouteNumberBadge */}
-                  <div className="route-badge-square" aria-label={`Route ${item.route.routeNumber}`}>
-                    <span className="route-badge-square__number">
+                  <div className="d-route-badge-square" aria-label={`Route ${item.route.routeNumber}`}>
+                    <span className="d-route-badge-square__number">
                       {item.route.routeNumber}
                     </span>
                   </div>
 
-                  <div className="route-card__headers">
+                  <div className="d-route-card__headers">
                     {/* Prominent BOARD HERE callout matching MobileRouteCard */}
-                    <div className="route-card__board-callout">
+                    <div className="d-route-card__board-callout">
                       <MapPin size={12} color="var(--stage-accent-electric, #1ED777)" />
-                      <span className="route-card__board-label">BOARD HERE</span>
-                      <span className="route-card__board-place">{stageCleanName}</span>
+                      <span className="d-route-card__board-label">BOARD HERE</span>
+                      <span className="d-route-card__board-place">{stageCleanName}</span>
                     </div>
 
-                    <h3 className="route-card__title">
+                    <h3 className="d-route-card__title">
                       {item.route.destinationName}
                     </h3>
 
-                    <p className="route-card__corridor">
+                    <p className="d-route-card__corridor">
                       {item.origin.shortName} → {item.route.destinationName} · via {item.route.corridorName}
                     </p>
                   </div>
                 </div>
 
-                <div className="route-card__top-pills">
+                <div className="d-route-card__top-pills">
                   <span
-                    className="route-card__walk-pill"
+                    className="d-route-card__walk-pill"
                     title={`Walk ${item.walking.totalDistanceMeters}m ${item.walking.compassBearing} from ${item.origin.shortName}`}
                   >
                     <Footprints size={13} />
                     {item.walking.estimatedMinutes} min walk ({item.walking.totalDistanceMeters}m)
                   </span>
-                  <span className="verification-pill-compact" title="Unverified demo route data">
-                    <AlertTriangle size={10} />
-                    Needs verification
-                  </span>
                 </div>
               </div>
 
               {/* Landmark strip */}
-              <div className="route-card__landmark-strip">
+              <div className="d-route-card__landmark-strip">
                 <MapPin size={13} color="var(--stage-accent-electric, #1ED777)" />
-                <span className="route-card__landmark-text">
+                <span className="d-route-card__landmark-text">
                   Board at {stageCleanName} · {item.stage.streetAddress} ({item.stage.nearestLandmark})
                 </span>
               </div>
 
-              <div className="route-card__meta-row">
-                <div className="route-card__meta-tags">
+              <div className="d-route-card__meta-row">
+                <div className="d-route-card__meta-tags">
                   <span className="meta-tag">{item.route.vehicleType}</span>
-                  <span className="meta-tag">
-                    Off-peak {item.route.estimatedFareKes.offPeak} · Peak{' '}
-                    {item.route.estimatedFareKes.peak}
-                  </span>
+                  <span className="meta-tag">{item.route.travelTimeSummary}</span>
                   <span className="meta-tag">
                     Operators: {item.route.saccoExamples.slice(0, 2).join(' · ')}
                   </span>
                 </div>
 
                 <div
-                  className="route-card__actions"
+                  className="d-route-card__actions"
                   onClick={(e) => e.stopPropagation()}
                 >
                   {onToggleSaveRoute && (

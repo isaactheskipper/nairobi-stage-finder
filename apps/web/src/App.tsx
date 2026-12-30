@@ -16,23 +16,27 @@ import {
   Bookmark,
   Bus,
   Compass,
-  Footprints,
   LayoutDashboard,
   MapPin,
   Moon,
   Search,
   Sun,
-} from 'lucide-react';
+  User,
+} from './components/icons';
 import {
+  getOriginById,
   NAIROBI_CBD_ORIGINS,
+  parseStringArray,
+  parseThemePreference,
+  resolveThemePreference,
   SearchMatchResult,
   searchRoutesAndStages,
   StageViewMode,
+  ThemePreference,
   VehicleType,
 } from '@stage/shared';
 import { webAnalytics } from './analytics/client';
 import { StageLogo } from './components/StageLogo';
-import { DemoNoticeBanner } from './components/DemoNoticeBanner';
 import { DestinationSearchConsole } from './components/DestinationSearchConsole';
 import { RouteResultsList } from './components/RouteResultsList';
 import { StageDetailsPanel } from './components/StageDetailsPanel';
@@ -40,6 +44,8 @@ import { WalkingNavigationView } from './components/WalkingNavigationView';
 import { WebLandingScreen } from './components/WebLandingScreen';
 import { OsrmStreetMap } from './components/OsrmStreetMap';
 import { MobileWebExperience } from './components/MobileWebExperience';
+import { WebStagesView } from './components/WebStagesView';
+import { WebProfileView } from './components/WebProfileView';
 import { useWebUserLocation } from './hooks/useWebUserLocation';
 
 const StageBeacon3D = React.lazy(() =>
@@ -49,64 +55,79 @@ const StageBeacon3D = React.lazy(() =>
 );
 
 const SAVED_ROUTES_KEY = 'stage.mobile.savedRoutes.v1';
-const THEME_STORAGE_KEY = 'stage.web.theme.v1';
+const SAVED_STAGES_KEY = 'stage.mobile.savedStages.v1';
+const THEME_STORAGE_KEY = 'stage.web.theme.v2';
+const LEGACY_THEME_STORAGE_KEY = 'stage.web.theme.v1';
 
 function loadInitialSavedRoutes(): string[] {
   try {
-    const raw = window.localStorage.getItem(SAVED_ROUTES_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed.filter((id): id is string => typeof id === 'string');
-      }
-    }
+    return parseStringArray(window.localStorage.getItem(SAVED_ROUTES_KEY));
   } catch {
-    // ignore storage errors
+    return [];
   }
-  return [];
 }
 
-function loadInitialSurfaceTheme(): 'daylight' | 'night' {
+function loadInitialSavedStages(): string[] {
   try {
-    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === 'daylight' || saved === 'night') {
-      return saved;
-    }
+    return parseStringArray(window.localStorage.getItem(SAVED_STAGES_KEY));
   } catch {
-    // ignore storage errors
+    return [];
   }
-  return 'night';
+}
+
+function loadInitialThemePreference(): ThemePreference {
+  try {
+    const stored =
+      window.localStorage.getItem(THEME_STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_THEME_STORAGE_KEY);
+    return stored ? parseThemePreference(stored) : 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+function getSystemScheme(): 'light' | 'dark' {
+  if (typeof window === 'undefined' || !window.matchMedia) return 'dark';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light';
 }
 
 const VIEW_MODES: Array<{
   id: StageViewMode;
   label: string;
   icon: React.ReactNode;
+  matches: StageViewMode[];
 }> = [
   {
     id: 'overview',
     label: 'Home',
     icon: <LayoutDashboard size={14} />,
+    matches: ['overview'],
   },
   {
     id: 'search',
     label: 'Plan Stage',
     icon: <Search size={14} />,
+    matches: ['search'],
   },
   {
-    id: 'results',
-    label: 'Routes',
-    icon: <Bus size={14} />,
+    id: 'nearby',
+    label: 'Stages',
+    icon: <MapPin size={14} />,
+    matches: ['nearby', 'results'],
   },
   {
     id: 'saved',
     label: 'Saved',
     icon: <Bookmark size={14} />,
+    matches: ['saved'],
   },
   {
-    id: 'walking-nav',
-    label: 'OSRM Map',
-    icon: <Footprints size={14} />,
+    id: 'profile',
+    label: 'Profile',
+    icon: <User size={14} />,
+    matches: ['profile'],
   },
 ];
 
@@ -130,9 +151,15 @@ export const App: React.FC = () => {
   const [rightPanelTab, setRightPanelTab] = useState<
     'stage-details' | 'walking-nav'
   >('walking-nav');
-  const [surfaceTheme, setSurfaceTheme] = useState<'daylight' | 'night'>(
-    loadInitialSurfaceTheme
+  const [themePreference, setThemePreference] = useState<ThemePreference>(
+    loadInitialThemePreference
   );
+  const [systemScheme, setSystemScheme] = useState<'light' | 'dark'>(
+    getSystemScheme
+  );
+  const resolvedMode = resolveThemePreference(themePreference, systemScheme);
+  const surfaceTheme: 'daylight' | 'night' =
+    resolvedMode === 'dark' ? 'night' : 'daylight';
   const {
     status: locationStatus,
     coordinates: userGpsCoords,
@@ -157,6 +184,9 @@ export const App: React.FC = () => {
 
   const [savedRouteIds, setSavedRouteIds] = useState<string[]>(
     loadInitialSavedRoutes
+  );
+  const [savedStageCount, setSavedStageCount] = useState<number>(
+    () => loadInitialSavedStages().length
   );
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined'
@@ -239,21 +269,43 @@ export const App: React.FC = () => {
   }, [showLanding, viewMode, selectedRouteId]);
 
   useEffect(() => {
-    if (surfaceTheme === 'night') {
-      document.documentElement.setAttribute('data-theme', 'night');
-    } else {
-      document.documentElement.removeAttribute('data-theme');
-    }
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = (e: MediaQueryListEvent) =>
+      setSystemScheme(e.matches ? 'dark' : 'light');
+    setSystemScheme(mq.matches ? 'dark' : 'light');
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    document.documentElement.setAttribute(
+      'data-theme',
+      resolvedMode === 'dark' ? 'night' : 'daylight'
+    );
     try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, surfaceTheme);
+      window.localStorage.setItem(THEME_STORAGE_KEY, themePreference);
     } catch {
       // ignore storage errors
     }
-  }, [surfaceTheme]);
+  }, [resolvedMode, themePreference]);
+
+  // Keep saved stage count in sync when storage changes from the mobile web experience.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sync = () => setSavedStageCount(loadInitialSavedStages().length);
+    window.addEventListener('storage', sync);
+    window.addEventListener('focus', sync);
+    return () => {
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('focus', sync);
+    };
+  }, []);
 
   const toggleTheme = useCallback(() => {
-    setSurfaceTheme((prev) => (prev === 'daylight' ? 'night' : 'daylight'));
-  }, []);
+    setThemePreference(resolvedMode === 'dark' ? 'light' : 'dark');
+  }, [resolvedMode]);
 
   const isRouteSaved = useCallback(
     (routeId: string) => savedRouteIds.includes(routeId),
@@ -303,6 +355,7 @@ export const App: React.FC = () => {
   }, [searchResults, selectedRouteId, allRoutesFromOrigin]);
 
   const analyticsOriginId = userGpsCoords ? 'origin-gps' : selectedOriginId;
+  const origin = getOriginById(selectedOriginId);
 
   const trackDirectionsRequested = useCallback(
     (match: SearchMatchResult) => {
@@ -401,6 +454,9 @@ export const App: React.FC = () => {
         viewMode={viewMode}
         onChangeViewMode={setViewMode}
         surfaceTheme={surfaceTheme}
+        resolvedMode={resolvedMode}
+        themePreference={themePreference}
+        onChangeThemePreference={setThemePreference}
         onToggleTheme={toggleTheme}
         userGpsCoords={userGpsCoords}
         isGpsLoading={isGpsLoading}
@@ -428,8 +484,6 @@ export const App: React.FC = () => {
 
   return (
     <div className="stage-shell stage-desktop-shell">
-      <DemoNoticeBanner />
-
       <header className="stage-topbar">
         <div className="stage-topbar__inner">
           <div className="stage-topbar__left">
@@ -446,7 +500,7 @@ export const App: React.FC = () => {
               aria-label="STAGE Core Experience Screens"
             >
               {VIEW_MODES.map((tab) => {
-                const isActive = viewMode === tab.id;
+                const isActive = tab.matches.includes(viewMode);
                 return (
                   <button
                     key={tab.id}
@@ -491,22 +545,20 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="theme-toggle-btn"
-              onClick={() =>
-                setSurfaceTheme((prev) =>
-                  prev === 'daylight' ? 'night' : 'daylight'
-                )
-              }
-              aria-label="Toggle outdoor daylight or night contrast surface"
+              onClick={toggleTheme}
+              aria-label={`Switch to ${
+                resolvedMode === 'dark' ? 'light' : 'dark'
+              } theme`}
             >
-              {surfaceTheme === 'daylight' ? (
+              {resolvedMode === 'dark' ? (
                 <>
-                  <Moon size={14} />
-                  Night
+                  <Sun size={14} />
+                  Light
                 </>
               ) : (
                 <>
-                  <Sun size={14} color="#16E065" />
-                  Daylight
+                  <Moon size={14} />
+                  Dark
                 </>
               )}
             </button>
@@ -750,6 +802,49 @@ export const App: React.FC = () => {
             </motion.div>
           )}
 
+          {viewMode === 'nearby' && (
+            <motion.div
+              key="nearby"
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+            >
+              <WebStagesView
+                allRoutesFromOrigin={allRoutesFromOrigin}
+                originName={origin?.name ?? 'Nairobi CBD'}
+                selectedRouteId={selectedRouteId}
+                onSelectRoute={handleSelectRoute}
+                onInspectStage={handleInspectStage}
+                onStartWalking={handleStartWalking}
+                isGpsActive={Boolean(userGpsCoords)}
+              />
+            </motion.div>
+          )}
+
+          {viewMode === 'profile' && (
+            <motion.div
+              key="profile"
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+            >
+              <WebProfileView
+                themePreference={themePreference}
+                onChangeThemePreference={setThemePreference}
+                resolvedMode={resolvedMode}
+                isGpsActive={Boolean(userGpsCoords)}
+                isGpsLoading={isGpsLoading}
+                locationMessage={locationMessage}
+                permissionBlocked={permissionBlocked}
+                originName={origin?.name ?? 'Nairobi CBD'}
+                savedRouteCount={savedRouteIds.length}
+                savedStageCount={savedStageCount}
+                onRequestGps={handleRequestBrowserGps}
+                onClearGps={handleClearGps}
+              />
+            </motion.div>
+          )}
+
           {viewMode === 'stage-details' && (
             <motion.div
               key="stage-details"
@@ -812,8 +907,8 @@ export const App: React.FC = () => {
             Stage Discovery (Powered by Project-OSRM)
           </span>
           <span>
-            No registration required · Unverified demo dataset for architectural
-            &amp; UI validation
+            No registration required · Demo dataset for architectural &amp; UI
+            validation
           </span>
         </div>
       </footer>

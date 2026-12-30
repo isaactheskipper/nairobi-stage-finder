@@ -7,8 +7,8 @@ import {
   ListRenderItemInfo,
   PanResponder,
   Platform,
-  ScrollView,
   StatusBar,
+  StyleSheet,
   Text,
   View,
 } from 'react-native';
@@ -28,6 +28,7 @@ import {
   AnalyticsTransportMode,
   getOriginById,
   NAIROBI_CBD_ORIGINS,
+  NAIROBI_DEMO_STAGES,
   NAIROBI_DEMO_ROUTES,
   SearchMatchResult,
   searchRoutesAndStages,
@@ -38,7 +39,7 @@ import {
 import { StageThemeProvider, useStageTheme } from './src/theme/themeContext';
 import { useUserLocation } from './src/hooks/useUserLocation';
 import { useSavedRoutes } from './src/hooks/useSavedRoutes';
-import { DemoDataNoticeBar, MobileHeader } from './src/components/MobileHeader';
+import { useRecentActivity } from './src/hooks/useRecentActivity';
 import { MobileLandingScreen } from './src/components/MobileLandingScreen';
 import { MobileHomeScreen } from './src/components/MobileHomeScreen';
 import { MobileSearchCard } from './src/components/MobileSearchCard';
@@ -46,16 +47,20 @@ import { MobileRouteCard } from './src/components/MobileRouteCard';
 import { MobileStageDetailAndNav } from './src/components/MobileStageDetailAndNav';
 import { MobileMapScreen } from './src/components/MobileMapScreen';
 import { MobileSavedScreen } from './src/components/MobileSavedScreen';
+import { MobileNearbyScreen } from './src/components/MobileNearbyScreen';
+import { MobileProfileScreen } from './src/components/MobileProfileScreen';
 import { BottomNavBar } from './src/components/BottomNavBar';
 import { OriginPicker } from './src/components/OriginPicker';
-import { FadeIn } from './src/components/Motion';
+import { SmartScreenHeader } from './src/components/SmartScreenHeader';
+import { FONTS } from './src/theme/tokens';
 import {
   GlassAmbient,
   GlassEdgeLight,
   GlassProvider,
 } from './src/components/Glass';
-import { TYPE } from './src/theme/tokens';
 import { mobileAnalytics } from './src/analytics/client';
+
+const APP_VERSION = '0.2.0';
 
 function toAnalyticsTransportMode(mode: TransportMode): AnalyticsTransportMode {
   return mode === 'car' ? 'driving' : mode;
@@ -66,9 +71,13 @@ function StageMobileShell() {
     mobileAnalytics.track({ event_type: 'app_open' });
   }, []);
 
-  const { theme } = useStageTheme();
+  const {
+    theme,
+    preference: themePreference,
+    setThemePreference,
+    reduceMotion,
+  } = useStageTheme();
   const insets = useSafeAreaInsets();
-  const [headerHeight, setHeaderHeight] = useState(insets.top + 78);
 
   const [showLanding, setShowLanding] = useState(true);
   const [query, setQuery] = useState('');
@@ -91,12 +100,24 @@ function StageMobileShell() {
     openSystemSettings,
   } = useUserLocation();
   const [showOriginPicker, setShowOriginPicker] = useState(false);
-  const scrollRef = useRef<ScrollView>(null);
   const routesListRef = useRef<FlatList<SearchMatchResult>>(null);
-  const { savedRouteIds, isRouteSaved, toggleSaveRoute } = useSavedRoutes();
+  const {
+    savedRouteIds,
+    savedStageIds,
+    isRouteSaved,
+    toggleSaveRoute,
+    toggleSaveStage,
+    clearAllSaved,
+  } = useSavedRoutes();
+  const {
+    recentSearches,
+    recentRouteIds,
+    recordSearch,
+    clearRecentSearches,
+    recordRouteVisit,
+  } = useRecentActivity();
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
     routesListRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [activeMode]);
 
@@ -123,6 +144,10 @@ function StageMobileShell() {
   const savedMatches = useMemo(
     () => allMatches.filter((m) => savedRouteIds.includes(m.route.id)),
     [allMatches, savedRouteIds]
+  );
+  const savedStages = useMemo(
+    () => NAIROBI_DEMO_STAGES.filter((s) => savedStageIds.includes(s.id)),
+    [savedStageIds]
   );
 
   const isGpsActive = locationStatus === 'granted' && userCoords !== null;
@@ -184,6 +209,7 @@ function StageMobileShell() {
   const openRoute = useCallback(
     (m: SearchMatchResult) => {
       setSelectedRouteId(m.route.id);
+      recordRouteVisit(m.route.id);
       mobileAnalytics.track({
         event_type: 'stage_selected',
         route_id: m.route.id,
@@ -192,12 +218,13 @@ function StageMobileShell() {
       });
       go('stage-details');
     },
-    [analyticsOriginId, go]
+    [analyticsOriginId, go, recordRouteVisit]
   );
 
   const handleSelectDestination = useCallback(
     (name: string) => {
       setQuery(name);
+      recordSearch(name);
       const destinationKey = canonicalDestinationKey(name);
       if (destinationKey) {
         mobileAnalytics.track({
@@ -211,10 +238,11 @@ function StageMobileShell() {
       }
       go('search');
     },
-    [analyticsOriginId, go]
+    [analyticsOriginId, go, recordSearch]
   );
 
   const handleSubmitSearch = useCallback(() => {
+    if (query.trim().length >= 2) recordSearch(query);
     const destinationKey = canonicalDestinationKey(query);
     if (destinationKey) {
       mobileAnalytics.track({
@@ -228,7 +256,7 @@ function StageMobileShell() {
       });
     }
     go('search');
-  }, [analyticsOriginId, go, query, results.length]);
+  }, [analyticsOriginId, go, query, recordSearch, results.length]);
 
   const handleOpenDirections = useCallback(() => {
     setSelectedTransportMode('walking');
@@ -299,6 +327,14 @@ function StageMobileShell() {
     go('overview');
   }, [go]);
 
+  const handleOpenNearby = useCallback(() => {
+    go('nearby');
+  }, [go]);
+
+  const handleOpenSearch = useCallback(() => {
+    go('search');
+  }, [go]);
+
   const handleOpenOriginPicker = useCallback(() => {
     setShowOriginPicker(true);
   }, []);
@@ -307,18 +343,25 @@ function StageMobileShell() {
     setShowOriginPicker(false);
   }, []);
 
+  const handleUseLocation = useCallback(async () => {
+    const fix = await requestCurrentLocation();
+    if (fix) setShowOriginPicker(false);
+  }, [requestCurrentLocation]);
+
   const renderRouteItem = useCallback(
     ({ item }: ListRenderItemInfo<SearchMatchResult>) => (
-      <MobileRouteCard
-        match={item}
-        variant="result"
-        selected={
-          selectedRouteId !== null && item.route.id === selectedRouteId
-        }
-        onSelectMatch={openRoute}
-        saved={isRouteSaved(item.route.id)}
-        onToggleSaveRoute={toggleSaveRoute}
-      />
+      <View style={styles.routeItem}>
+        <MobileRouteCard
+          match={item}
+          variant="result"
+          selected={
+            selectedRouteId !== null && item.route.id === selectedRouteId
+          }
+          onSelectMatch={openRoute}
+          saved={isRouteSaved(item.route.id)}
+          onToggleSaveRoute={toggleSaveRoute}
+        />
+      </View>
     ),
     [isRouteSaved, openRoute, selectedRouteId, toggleSaveRoute]
   );
@@ -330,19 +373,27 @@ function StageMobileShell() {
 
   const routesListHeader = useMemo(
     () => (
-      <Text
-        style={[
-          TYPE.title,
-          { color: theme.textPrimary, marginBottom: 2 },
-        ]}
-      >
-        All routes
-      </Text>
+      <View style={styles.resultsHeader}>
+        <SmartScreenHeader
+          eyebrow="STAGE · ROUTES"
+          title="All routes"
+          subtitle={`${NAIROBI_DEMO_ROUTES.length} demo routes from ${
+            isGpsActive ? 'your location' : origin.shortName
+          } · estimated travel ranges, not live`}
+          onBack={handleGoHome}
+        />
+        <View style={styles.resultsIntro}>
+          <Text style={[styles.resultsTitle, { color: theme.textPrimary }]}>
+            Suggested Routes
+          </Text>
+          <Text style={[styles.resultsSub, { color: theme.textSecondary }]}>
+            Tap a route to preview the walking path, boarding stage and estimated timeline.
+          </Text>
+        </View>
+      </View>
     ),
-    [theme.textPrimary]
+    [handleGoHome, isGpsActive, origin.shortName, theme.textPrimary, theme.textSecondary]
   );
-
-  const routesListFooter = useMemo(() => <DemoDataNoticeBar />, []);
 
   if (showLanding) {
     return <MobileLandingScreen onEnterApp={() => setShowLanding(false)} />;
@@ -354,6 +405,7 @@ function StageMobileShell() {
     locationStatus === 'error'
       ? locationMessage
       : undefined;
+
   const picker = (
     <OriginPicker
       visible={showOriginPicker}
@@ -364,10 +416,7 @@ function StageMobileShell() {
       gpsProblem={gpsProblem}
       permissionBlocked={permissionBlocked}
       onOpenSettings={openSystemSettings}
-      onUseGps={async () => {
-        const fix = await requestCurrentLocation();
-        if (fix) setShowOriginPicker(false);
-      }}
+      onUseGps={handleUseLocation}
       onSelectOrigin={(id) => {
         clearCurrentLocation();
         setSelectedOriginId(id);
@@ -438,115 +487,161 @@ function StageMobileShell() {
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        {activeMode === 'results' ? (
+        {activeMode === 'results' && (
           <FlatList
             ref={routesListRef}
+            style={{ flex: 1, backgroundColor: theme.background }}
             data={allMatches}
             keyExtractor={keyExtractorRoute}
             renderItem={renderRouteItem}
             ListHeaderComponent={routesListHeader}
-            ListFooterComponent={routesListFooter}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{
-              paddingHorizontal: 20,
-              paddingTop: headerHeight + 14,
-              paddingBottom: 112 + insets.bottom,
-              gap: 10,
+              paddingBottom: 118 + insets.bottom,
             }}
             initialNumToRender={5}
             maxToRenderPerBatch={5}
             windowSize={5}
             removeClippedSubviews={Platform.OS === 'android'}
           />
-        ) : (
-          <ScrollView
-            ref={scrollRef}
-            keyboardDismissMode="on-drag"
-            contentContainerStyle={{
-              paddingHorizontal: 20,
-              paddingTop: headerHeight + 14,
-              paddingBottom: 112 + insets.bottom,
+        )}
+
+        {activeMode === 'overview' && (
+          <MobileHomeScreen
+            query={query}
+            onQueryChange={setQuery}
+            onSubmitSearch={handleSubmitSearch}
+            allMatches={allMatches}
+            isGpsActive={isGpsActive}
+            isGpsLoading={locationStatus === 'loading'}
+            gpsMessage={locationMessage}
+            gpsFailed={
+              locationStatus === 'denied' ||
+              locationStatus === 'disabled' ||
+              locationStatus === 'error'
+            }
+            onOpenOriginPicker={handleOpenOriginPicker}
+            originName={origin.name}
+            originShortName={origin.shortName}
+            recentSearches={recentSearches}
+            onClearRecentSearches={clearRecentSearches}
+            onSelectDestination={handleSelectDestination}
+          />
+        )}
+
+        {activeMode === 'search' && (
+          <MobileSearchCard
+            query={query}
+            onQueryChange={setQuery}
+            results={results}
+            selectedOriginId={selectedOriginId}
+            onSelectOrigin={(id) => {
+              clearCurrentLocation();
+              setSelectedOriginId(id);
             }}
-            keyboardShouldPersistTaps="handled"
-          >
-            <FadeIn key={activeMode}>
-              {activeMode === 'overview' && (
-                <MobileHomeScreen
-                  query={query}
-                  onQueryChange={setQuery}
-                  onSubmitSearch={handleSubmitSearch}
-                  allMatches={allMatches}
-                  nearby={nearbyMatches}
-                  selectedRouteId={selectedRouteId}
-                  onSelectDestination={handleSelectDestination}
-                  onSelectRoute={openRoute}
-                  onSeeAll={handleSeeAll}
-                  isGpsActive={isGpsActive}
-                  isGpsLoading={locationStatus === 'loading'}
-                  gpsMessage={locationMessage}
-                  gpsFailed={
-                    locationStatus === 'denied' ||
-                    locationStatus === 'disabled' ||
-                    locationStatus === 'error'
-                  }
-                  onUseLocation={requestCurrentLocation}
-                  isSaved={isRouteSaved}
-                  onToggleSave={toggleSaveRoute}
-                />
-              )}
+            onOpenOriginPicker={handleOpenOriginPicker}
+            userCoords={userCoords}
+            onSelectRoute={openRoute}
+            onBack={handleGoHome}
+            isSaved={isRouteSaved}
+            onToggleSave={toggleSaveRoute}
+            recentSearches={recentSearches}
+            onRecordSearch={recordSearch}
+            onClearRecentSearches={clearRecentSearches}
+            isGpsActive={isGpsActive}
+            isGpsLoading={locationStatus === 'loading'}
+            gpsMessage={locationMessage}
+            gpsFailed={
+              locationStatus === 'denied' ||
+              locationStatus === 'disabled' ||
+              locationStatus === 'error'
+            }
+          />
+        )}
 
-              {activeMode === 'search' && (
-                <MobileSearchCard
-                  query={query}
-                  onQueryChange={setQuery}
-                  results={results}
-                  selectedOriginId={selectedOriginId}
-                  userCoords={userCoords}
-                  onSelectRoute={openRoute}
-                  onBack={handleGoHome}
-                  isSaved={isRouteSaved}
-                  onToggleSave={toggleSaveRoute}
-                />
-              )}
+        {activeMode === 'nearby' && (
+          <MobileNearbyScreen
+            allMatches={allMatches}
+            originName={origin.name}
+            originCoords={isGpsActive && userCoords ? userCoords : origin.coordinates}
+            isGpsActive={isGpsActive}
+            gpsLoading={locationStatus === 'loading'}
+            onOpenOriginPicker={handleOpenOriginPicker}
+            onSelectRoute={openRoute}
+            savedStageIds={savedStageIds}
+            onToggleSaveStage={toggleSaveStage}
+            onBack={handleGoHome}
+          />
+        )}
 
-              {activeMode === 'saved' && (
-                <MobileSavedScreen
-                  matches={savedMatches}
-                  onSelectRoute={openRoute}
-                  onToggleSave={toggleSaveRoute}
-                />
-              )}
+        {activeMode === 'saved' && (
+          <MobileSavedScreen
+            matches={savedMatches}
+            savedStages={savedStages}
+            onSelectRoute={openRoute}
+            onToggleSave={toggleSaveRoute}
+            onToggleSaveStage={toggleSaveStage}
+            onExplore={handleOpenSearch}
+          />
+        )}
 
-              {activeMode === 'stage-details' && activeMatch && (
-                <MobileStageDetailAndNav
-                  selectedMatch={activeMatch}
-                  onOpenMapAndDirections={handleOpenDirections}
-                  onBack={() =>
-                    setActiveMode(
-                      prevMode === 'stage-details' ? 'overview' : prevMode
-                    )
-                  }
-                  saved={isRouteSaved(activeMatch.route.id)}
-                  onToggleSave={() => toggleSaveRoute(activeMatch.route.id)}
-                />
-              )}
-            </FadeIn>
-            <DemoDataNoticeBar />
-          </ScrollView>
+        {activeMode === 'profile' && (
+          <MobileProfileScreen
+            themePreference={themePreference}
+            onChangeThemePreference={setThemePreference}
+            isGpsActive={isGpsActive}
+            isGpsLoading={locationStatus === 'loading'}
+            locationMessage={locationMessage}
+            locationBlocked={
+              locationStatus === 'denied' ||
+              locationStatus === 'disabled' ||
+              locationStatus === 'error'
+            }
+            permissionBlocked={permissionBlocked}
+            originName={origin.name}
+            onUseLocation={() => {
+              void requestCurrentLocation();
+            }}
+            onOpenOriginPicker={handleOpenOriginPicker}
+            onOpenSettings={openSystemSettings}
+            savedRouteCount={savedRouteIds.length}
+            savedStageCount={savedStageIds.length}
+            recentSearchCount={recentSearches.length}
+            onClearRecentSearches={clearRecentSearches}
+            onClearSaved={clearAllSaved}
+            reduceMotion={reduceMotion}
+            appVersion={APP_VERSION}
+          />
+        )}
+
+        {activeMode === 'stage-details' && activeMatch && (
+          <MobileStageDetailAndNav
+            selectedMatch={activeMatch}
+            onOpenMapAndDirections={handleOpenDirections}
+            onBack={() =>
+              setActiveMode(
+                prevMode === 'stage-details' ? 'overview' : prevMode
+              )
+            }
+            saved={isRouteSaved(activeMatch.route.id)}
+            onToggleSave={() => toggleSaveRoute(activeMatch.route.id)}
+            stageSaved={savedStageIds.includes(activeMatch.stage.id)}
+            onToggleSaveStage={() => toggleSaveStage(activeMatch.stage.id)}
+          />
         )}
       </KeyboardAvoidingView>
 
       <GlassEdgeLight />
 
-      <MobileHeader
-        originShortName={origin.shortName}
-        isUsingGps={isGpsActive}
-        onPressLocation={handleOpenOriginPicker}
-        onPressBrand={handleGoHome}
-        topInset={insets.top}
-        onHeightChange={setHeaderHeight}
-      />
+      {activeMode !== 'stage-details' && (
+        <BottomNavBar
+          activeMode={activeMode}
+          onSelectMode={go}
+          bottomInset={insets.bottom}
+          savedCount={savedRouteIds.length + savedStageIds.length}
+        />
+      )}
 
       {canGoBack && (
         <View
@@ -562,13 +657,18 @@ function StageMobileShell() {
         />
       )}
       {picker}
-      <BottomNavBar
-        activeMode={activeMode}
-        onSelectMode={go}
-        bottomInset={insets.bottom}
-      />
     </GlassProvider>
   );
+}
+
+function StageThemeGate() {
+  const { hydrated, theme } = useStageTheme();
+  if (!hydrated) {
+    return (
+      <View style={{ flex: 1, backgroundColor: theme.background }} />
+    );
+  }
+  return <StageMobileShell />;
 }
 
 export default function App() {
@@ -587,8 +687,41 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StageThemeProvider>
-        <StageMobileShell />
+        <StageThemeGate />
       </StageThemeProvider>
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  resultsHeader: {
+    marginBottom: 12,
+  },
+  resultsIntro: {
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 4,
+  },
+  resultsTitle: {
+    fontFamily: FONTS.extraBold,
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: '800',
+    letterSpacing: -0.45,
+  },
+  resultsSub: {
+    marginTop: 5,
+    fontFamily: FONTS.medium,
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '500',
+  },
+  routeItem: {
+    paddingHorizontal: 16,
+    marginBottom: 14,
+  },
+  resultsFooter: {
+    paddingHorizontal: 16,
+    marginTop: 2,
+  },
+});

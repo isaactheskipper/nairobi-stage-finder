@@ -4,7 +4,7 @@ import {
   ChevronUp,
   Crosshair,
   RefreshCw,
-} from 'lucide-react';
+} from './icons';
 import {
   AnalyticsTransportMode,
   BoardingStage,

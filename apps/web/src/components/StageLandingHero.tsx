@@ -6,7 +6,7 @@ import {
   useSpring,
   useTransform,
 } from 'framer-motion';
-import { ArrowRight, Compass, Moon, Search, Sun } from 'lucide-react';
+import { ArrowRight, Compass, Moon, Search, Sun } from './icons';
 
 import stageChromeBalloonUrl from '../assets/landing/stage_chrome_balloon.png';
 import floatingCoffeeUrl from '../assets/landing/floating_coffee.png';

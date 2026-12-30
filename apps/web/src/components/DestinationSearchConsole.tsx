@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, Crosshair, User, X } from 'lucide-react';
+import { Clock, Crosshair, User, X } from './icons';
 import {
   canonicalDestinationKey,
   Coordinates,
@@ -9,6 +9,12 @@ import {
   VehicleType,
 } from '@stage/shared';
 import { webAnalytics } from '../analytics/client';
+
+const VEHICLE_FILTERS: Array<{ label: string; value: VehicleType | 'ALL' }> = [
+  { label: 'All Vehicles', value: 'ALL' },
+  { label: 'City Bus', value: 'City Bus (33–60 Seater)' },
+  { label: '14-Seater Matatu', value: 'Matatu (14-Seater)' },
+];
 
 interface DestinationSearchConsoleProps {
   query: string;
@@ -22,12 +28,6 @@ interface DestinationSearchConsoleProps {
   onRequestGps?: () => void;
   onClearGps?: () => void;
 }
-
-const VEHICLE_FILTERS: Array<{ label: string; value: VehicleType | 'ALL' }> = [
-  { label: 'All Vehicles', value: 'ALL' },
-  { label: 'City Bus', value: 'City Bus (33–60 Seater)' },
-  { label: '14-Seater Matatu', value: 'Matatu (14-Seater)' },
-];
 
 export const DestinationSearchConsole: React.FC<
   DestinationSearchConsoleProps
@@ -59,13 +59,39 @@ export const DestinationSearchConsole: React.FC<
     VEHICLE_FILTERS.find((v) => v.value === vehicleFilter)?.label ??
     'All Vehicles';
 
+  const handleSearchKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      const destinationKey = canonicalDestinationKey(query);
+      if (destinationKey) {
+        webAnalytics.track({
+          event_type: 'destination_search',
+          destination_key: destinationKey,
+          metadata: {
+            origin_id: isGpsActive ? 'origin-gps' : selectedOriginId,
+            source: 'submit',
+            result_count: Math.min(totalResultsCount, 100),
+          },
+        });
+      }
+    }
+  };
+
   return (
     <section
-      className="search-console"
-      aria-label="Plan your stage — Uber-style destination search"
-      style={{ padding: 20, gap: 14 }}
+      className="d-search-console"
+      aria-label="Plan your stage — destination search"
     >
-      {/* Top Row: Clean Title + Uber-style Pills ("Pickup now ▾", "Vehicle ▾") */}
+      {/* Green header */}
+      <div className="d-search-header">
+        <div className="d-search-header-content">
+          <h2 className="d-search-header-title">Plan your journey</h2>
+          <p className="d-search-header-subtitle">
+            Pick your start and destination
+          </p>
+        </div>
+      </div>
+
+      {/* Top Row: Clean Title + result count */}
       <div
         style={{
           display: 'flex',
@@ -76,15 +102,10 @@ export const DestinationSearchConsole: React.FC<
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <h1
-            className="search-console__headline"
-            style={{ fontSize: '1.35rem', margin: 0 }}
-          >
-            Plan your stage
-          </h1>
+          <h1 className="d-search-console__headline">Plan your stage</h1>
           <span
             style={{
-              fontFamily: 'var(--font-mono)',
+              fontFamily: 'var(--stage-font-mono)',
               fontSize: 11,
               fontWeight: 700,
               color: 'var(--stage-ink-secondary)',
@@ -132,199 +153,82 @@ export const DestinationSearchConsole: React.FC<
         </div>
       </div>
 
-      {/* Signature Uber Dual-Input Box (● Origin / GPS ─── ■ Where to?) */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-        }}
-      >
-        <div
-          style={{
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 14,
-            border: '2px solid var(--stage-ink-primary)',
-            borderRadius: 14,
-            padding: '8px 14px',
-            background: 'var(--stage-surface-primary)',
-          }}
-        >
-          {/* Left Vertical ●───■ Connector */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              width: 14,
-            }}
-            aria-hidden="true"
-          >
-            <span
-              style={{
-                width: 10,
-                height: 10,
-                borderRadius: '50%',
-                border: '2.5px solid var(--stage-ink-primary)',
-                display: 'inline-block',
-              }}
-            />
-            <span
-              style={{
-                width: 2,
-                height: 22,
-                background: 'var(--stage-ink-primary)',
-                margin: '2px 0',
-              }}
-            />
-            <span
-              style={{
-                width: 9,
-                height: 9,
-                background: 'var(--stage-ink-primary)',
-                display: 'inline-block',
-              }}
-            />
-          </div>
-
-          {/* Right 2-Row Stack */}
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-            {/* Top Row: User Geological Position / CBD Landmark */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                paddingBottom: 6,
-                borderBottom: '1px solid var(--stage-border-subtle)',
-                gap: 8,
-                flexWrap: 'wrap',
-              }}
-            >
-              <span style={{ fontSize: 13.5, fontWeight: 700 }}>
-                {isGpsActive && userGpsCoords
-                  ? `My Live GPS (${userGpsCoords.lat.toFixed(4)}, ${userGpsCoords.lng.toFixed(4)})`
-                  : `${currentOrigin.name}, Nairobi CBD`}
-              </span>
-
-              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                {NAIROBI_CBD_ORIGINS.map((origin) => {
-                  const active = !isGpsActive && origin.id === currentOrigin.id;
-                  return (
-                    <button
-                      key={origin.id}
-                      type="button"
-                      onClick={() => {
-                        onClearGps?.();
-                        onSelectOrigin(origin.id);
-                      }}
-                      style={{
-                        border: 'none',
-                        borderRadius: 999,
-                        padding: '3px 8px',
-                        fontSize: 11,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        background: active
-                          ? 'var(--stage-ink-primary)'
-                          : 'var(--stage-surface-secondary)',
-                        color: active
-                          ? 'var(--stage-surface-primary)'
-                          : 'var(--stage-ink-secondary)',
-                      }}
-                    >
-                      {origin.shortName}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Bottom Row: Focused "Where to?" Input */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                paddingTop: 6,
-                gap: 8,
-              }}
-            >
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => onQueryChange(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    const destinationKey = canonicalDestinationKey(query);
-                    if (destinationKey) {
-                      webAnalytics.track({
-                        event_type: 'destination_search',
-                        destination_key: destinationKey,
-                        metadata: {
-                          origin_id: isGpsActive
-                            ? 'origin-gps'
-                            : selectedOriginId,
-                          source: 'submit',
-                          result_count: Math.min(totalResultsCount, 100),
-                        },
-                      });
-                    }
-                  }
-                }}
-                placeholder="Where to? (e.g. Kikuyu, Westlands, Ngong, JKIA, 105)..."
-                aria-label="Where to? Search destination or route number"
-                style={{
-                  flex: 1,
-                  border: 'none',
-                  outline: 'none',
-                  background: 'transparent',
-                  fontSize: 15.5,
-                  fontWeight: 700,
-                  color: 'var(--stage-ink-primary)',
-                }}
-              />
-              {query.trim().length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onQueryChange('')}
-                  className="search-box__clear"
-                  aria-label="Clear search"
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
-          </div>
+      {/* Prominent Origin / Destination dual input */}
+      <div className="d-search-row">
+        {/* Left Vertical ●───■ Connector */}
+        <div className="d-search-row__connector">
+          <span className="d-search-row__dot" />
+          <span className="d-search-row__line" />
+          <span className="d-search-row__end" />
         </div>
 
-        {/* Circular GPS Button (matches the right circular button in Uber screenshot) */}
-        {onRequestGps && (
-          <button
-            type="button"
-            onClick={isGpsActive ? onClearGps : onRequestGps}
-            title="Use my live geological GPS position"
-            aria-label="Use my live geological GPS position"
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: '50%',
-              border: '1px solid var(--stage-border-subtle)',
-              background: isGpsActive
-                ? '#00B84C'
-                : 'var(--stage-surface-secondary)',
-              color: isGpsActive ? '#FFFFFF' : 'var(--stage-ink-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            <Crosshair size={18} />
-          </button>
-        )}
+        {/* Right 2-Row Stack */}
+        <div className="d-search-row__stack">
+          {/* Top Row: Origin */}
+          <div className="d-search-row__origin">
+            <span className="d-search-row__origin-label">
+              {isGpsActive && userGpsCoords
+                ? `My Live GPS (${userGpsCoords.lat.toFixed(4)}, ${userGpsCoords.lng.toFixed(4)})`
+                : `${currentOrigin.name}, Nairobi CBD`}
+            </span>
+            <div className="d-search-row__origin-pills">
+              {NAIROBI_CBD_ORIGINS.map((origin) => {
+                const active = !isGpsActive && origin.id === currentOrigin.id;
+                return (
+                  <button
+                    key={origin.id}
+                    type="button"
+                    onClick={() => {
+                      onClearGps?.();
+                      onSelectOrigin(origin.id);
+                    }}
+                    className={`d-search-row__origin-pill ${
+                      active ? 'd-search-row__origin-pill--active' : ''
+                    }`}
+                  >
+                    {origin.shortName}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Bottom Row: Focused "Where to?" Input */}
+          <div className="d-search-row__dest">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => onQueryChange(e.target.value)}
+              onKeyDown={handleSearchKeyDown}
+              className="d-search-row__input"
+              placeholder="Where to? (e.g. Kikuyu, Westlands, Ngong, JKIA, 105)..."
+              aria-label="Where to? Search destination or route number"
+            />
+            {query.trim().length > 0 && (
+              <button
+                type="button"
+                onClick={() => onQueryChange('')}
+                className="d-search-row__clear"
+                aria-label="Clear search"
+              >
+                <X size={13} />
+              </button>
+            )}
+            {onRequestGps && (
+              <button
+                type="button"
+                onClick={isGpsActive ? onClearGps : onRequestGps}
+                title="Use my live geological GPS position"
+                aria-label="Use my live geological GPS position"
+                className={`d-search-row__gps ${
+                  isGpsActive ? 'd-search-row__gps--active' : ''
+                }`}
+              >
+                <Crosshair size={18} />
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Compact Quick Destination Chips */}

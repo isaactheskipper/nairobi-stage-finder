@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { Moon, Sun, type LucideIcon } from 'lucide-react';
+import { Moon, Sun, type IconComponent } from '../../components/icons';
 import { useAdminTheme } from '../theme';
 import type { VerificationStatus, AdminAnalyticsSummary } from '../types';
 import { formatUtc, formatUtcDate } from '../format';
@@ -49,7 +49,7 @@ export function Empty({ children }: { children: ReactNode }) {
 
 export function KpiCard({
   icon: Icon, label, value, hint, index = 0, featured = false,
-}: { icon: LucideIcon; label: string; value: string; hint: string; index?: number; featured?: boolean }) {
+}: { icon: IconComponent; label: string; value: string; hint: string; index?: number; featured?: boolean }) {
   return (
     <motion.div
       className={featured ? 'sa-kpi sa-kpi--featured' : 'sa-kpi'}

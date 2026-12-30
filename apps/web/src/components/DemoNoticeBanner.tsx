@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle } from './icons';
 import { UNVERIFIED_DEMO_BANNER } from '@stage/shared';
 
 export const DemoNoticeBanner: React.FC = () => {

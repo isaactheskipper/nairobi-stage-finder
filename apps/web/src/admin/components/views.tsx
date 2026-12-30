@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {
   Activity, Bus, CalendarClock, Footprints, MapPin, MousePointerClick,
   Repeat, Search, Smartphone, UserPlus,
-} from 'lucide-react';
+} from '../../components/icons';
 import type {
   AdminAnalyticsSummary, AnalyticsKpis, TrendMetricKey, TransportModeName,
 } from '../types';

@@ -1,14 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  AlertTriangle,
-  ArrowLeft,
   Bookmark,
   Check,
-  ChevronDown,
   ChevronRight,
-  Clock,
-  Compass,
   Crosshair,
   Flag,
   Globe,
@@ -16,21 +11,18 @@ import {
   Layers,
   Loader2,
   MapPin,
+  Monitor,
   Moon,
-  Navigation,
   Search,
   Shield,
   Sun,
   Trash2,
   User,
   WifiOff,
-  X,
-  XCircle,
-} from 'lucide-react';
+} from './icons';
 import {
   AnalyticsTransportMode,
   BoardingStage,
-  buildGoogleMapsWalkingUrl,
   canonicalDestinationKey,
   Coordinates,
   getOriginById,
@@ -43,12 +35,20 @@ import {
   searchNominatimPlacesKenya,
   SearchMatchResult,
   StageViewMode,
+  ThemePreference,
   TransportMode,
-  UNVERIFIED_DEMO_BANNER,
   VehicleType,
 } from '@stage/shared';
-import { StageBrandMark } from './StageLogo';
+import { SmartHomeView } from './SmartHomeView';
+import { SmartPlanView } from './SmartPlanView';
+import { SmartRouteCard } from './SmartRouteCard';
+import { MobileJourneyTracking } from './MobileJourneyTracking';
 import { MobileWebMapScreen } from './MobileWebMapScreen';
+import { StageInformationCard } from './journey/StageInformationCard';
+import { FloatingBottomNavigation } from './journey/FloatingBottomNavigation';
+import { LocationIndicator } from './journey/LocationIndicator';
+import { ServiceAlertCard } from './journey/ServiceAlertCard';
+import type { IconComponent } from './icons';
 import { WebLocationPermissionState } from '../hooks/useWebUserLocation';
 import { webAnalytics } from '../analytics/client';
 
@@ -56,34 +56,13 @@ function toAnalyticsTransportMode(mode: TransportMode): AnalyticsTransportMode {
   return mode === 'car' ? 'driving' : mode;
 }
 
-const POPULAR_DESTINATIONS = ['Juja', 'Ngong', 'Kikuyu', 'Westlands'] as const;
-
-/** Translucent glass tones per destination so Popular cards retain their curated identity while refracting background light */
-const DESTINATION_TONES: Record<string, { bg: string; fg: string }> = {
-  Juja: {
-    bg: 'linear-gradient(145deg, rgba(43, 217, 133, 0.30) 0%, rgba(24, 62, 48, 0.50) 100%)',
-    fg: '#7FD1AC',
-  },
-  Ngong: {
-    bg: 'linear-gradient(145deg, rgba(96, 165, 250, 0.28) 0%, rgba(32, 54, 74, 0.50) 100%)',
-    fg: '#93C5FD',
-  },
-  Kikuyu: {
-    bg: 'linear-gradient(145deg, rgba(245, 183, 59, 0.28) 0%, rgba(68, 54, 30, 0.50) 100%)',
-    fg: '#FCD34D',
-  },
-  Westlands: {
-    bg: 'linear-gradient(145deg, rgba(192, 132, 252, 0.28) 0%, rgba(56, 40, 76, 0.50) 100%)',
-    fg: '#D8B4FE',
-  },
-};
-
-/** Ordered main bottom-navigation tabs for horizontal swipe navigation: Home -> Search -> Routes -> Saved */
+/** Ordered main bottom-navigation tabs: Home -> Search -> Stages -> Saved -> Profile */
 export const MAIN_MOBILE_TABS: readonly StageViewMode[] = [
   'overview',
   'search',
-  'results',
+  'nearby',
   'saved',
+  'profile',
 ] as const;
 
 type SearchFilter = 'All' | 'Routes' | 'Stages' | 'Destinations';
@@ -126,22 +105,6 @@ function loadInitialRecentSearches(): string[] {
   return [];
 }
 
-function routeText(m: SearchMatchResult): string {
-  const r = m.route;
-  return `${r.destinationName} ${r.destinationArea} ${r.corridorName}`.toLowerCase();
-}
-
-function countRoutesFor(matches: SearchMatchResult[], keyword: string): number {
-  const k = keyword.toLowerCase();
-  return matches.filter((m) => routeText(m).includes(k)).length;
-}
-
-function formatWalkDistance(meters: number): string {
-  return meters >= 1000
-    ? `${(meters / 1000).toFixed(1)} km`
-    : `${Math.round(meters)} m`;
-}
-
 function isSwipeIgnoredTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   return Boolean(
@@ -151,113 +114,134 @@ function isSwipeIgnoredTarget(target: EventTarget | null): boolean {
   );
 }
 
-interface MobileRouteCardWebProps {
-  match: SearchMatchResult;
-  onPress: () => void;
-  variant?: 'nearby' | 'result';
-  selected?: boolean;
-  saved: boolean;
-  onToggleSave: () => void;
-}
-
-const MobileRouteCardWeb: React.FC<MobileRouteCardWebProps> = ({
-  match,
-  onPress,
-  variant = 'nearby',
-  selected = false,
-  saved,
-  onToggleSave,
-}) => {
-  const { route, stage, walking, origin } = match;
-  const stageShort = stage.name.replace(' (Demo)', '');
-  const farAway = walking.totalDistanceMeters > 2500;
-  const proximity = farAway
-    ? `${(walking.totalDistanceMeters / 1000).toFixed(1)} km away`
-    : `${walking.estimatedMinutes} min walk`;
-  const operators = route.saccoExamples.slice(0, 2).join(' · ');
-
-  const badgeSize = 48;
-  const numLen = route.routeNumber.length;
-  const fontSize = Math.round(
-    badgeSize * (numLen > 3 ? 0.3 : numLen > 2 ? 0.36 : 0.46)
-  );
+/** Lightweight SVG map preview for Home and Stages (same bounds as the Android MapPreview). */
+const MobileMapPreviewWeb: React.FC<{
+  origin: Coordinates;
+  selectedStageId?: string | null;
+  label: string;
+  ctaLabel?: string;
+  onOpen: () => void;
+}> = ({ origin, selectedStageId, label, ctaLabel = 'Nearby stages', onOpen }) => {
+  const width = 340;
+  const height = 168;
+  const bounds = {
+    minLat: -1.2922,
+    maxLat: -1.2802,
+    minLng: 36.8178,
+    maxLng: 36.8298,
+  };
+  const project = (c: Coordinates) => {
+    const xr = (c.lng - bounds.minLng) / (bounds.maxLng - bounds.minLng);
+    const yr = 1 - (c.lat - bounds.minLat) / (bounds.maxLat - bounds.minLat);
+    return {
+      x: Math.max(18, Math.min(width - 18, xr * (width - 36) + 18)),
+      y: Math.max(18, Math.min(height - 18, yr * (height - 36) + 18)),
+    };
+  };
+  const originPoint = project(origin);
+  const stages = NAIROBI_DEMO_STAGES.slice(0, 6).map((stage) => ({
+    stage,
+    point: project(stage.coordinates),
+  }));
+  const selected =
+    stages.find((s) => s.stage.id === selectedStageId) ?? stages[0];
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      aria-current={selected ? 'true' : undefined}
-      className={`m-route-card ${selected ? 'm-route-card--selected' : ''}`}
-      onClick={onPress}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onPress();
-        }
-      }}
-      aria-label={`Route ${route.routeNumber} to ${route.destinationName}, board at ${stageShort}, ${proximity}`}
-    >
-      <div
-        className="m-route-badge"
-        style={{ fontSize: `${fontSize}px` }}
-        aria-hidden="true"
+    <div className="m-map-preview">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        width="100%"
+        height={height}
+        role="img"
+        aria-label={`Map preview of Nairobi CBD boarding stages, ${label}`}
       >
-        {route.routeNumber}
-      </div>
-
-      <div className="m-route-card__body">
-        <div className="m-route-card__header">
-          <div className="m-route-card__title">{route.destinationName}</div>
-          <div className="m-route-card__origin">
-            {origin.shortName} → {route.destinationName}
-          </div>
-        </div>
-
-        <div className="m-route-card__boarding">
-          <MapPin size={13} className="m-route-card__pin" />
-          <div className="m-route-card__boarding-text">
-            <span className="m-route-card__board-at">Board at </span>
-            <span className="m-route-card__stage-name">{stageShort}</span>
-            {variant === 'nearby' && stage.streetAddress
-              ? ` · ${stage.streetAddress}`
-              : ''}
-          </div>
-        </div>
-
-        {variant === 'result' && operators.length > 0 && (
-          <div className="m-route-card__operators">Operators: {operators}</div>
+        <rect x="0" y="0" width={width} height={height} fill="var(--stage-map-canvas)" />
+        {[0.2, 0.4, 0.6, 0.8].map((f) => (
+          <line
+            key={`h-${f}`}
+            x1="0"
+            y1={height * f}
+            x2={width}
+            y2={height * f}
+            stroke="var(--stage-map-grid)"
+            strokeWidth="1"
+          />
+        ))}
+        {[0.15, 0.35, 0.55, 0.75, 0.9].map((f) => (
+          <line
+            key={`v-${f}`}
+            x1={width * f}
+            y1="0"
+            x2={width * f}
+            y2={height}
+            stroke="var(--stage-map-grid)"
+            strokeWidth="1"
+          />
+        ))}
+        <path
+          d={`M ${width * 0.08} ${height * 0.72} C ${width * 0.3} ${height * 0.55}, ${
+            width * 0.55
+          } ${height * 0.5}, ${width * 0.92} ${height * 0.22}`}
+          stroke="var(--stage-map-corridor)"
+          strokeWidth="8"
+          fill="none"
+          strokeLinecap="round"
+        />
+        {selected && (
+          <path
+            d={`M ${originPoint.x} ${originPoint.y} Q ${
+              (originPoint.x + selected.point.x) / 2
+            } ${Math.min(originPoint.y, selected.point.y) - 18}, ${
+              selected.point.x
+            } ${selected.point.y}`}
+            stroke="var(--stage-accent-electric)"
+            strokeWidth="2.5"
+            strokeDasharray="5 5"
+            fill="none"
+            strokeLinecap="round"
+          />
         )}
-
-        <div className="m-route-card__meta">
-          <span className="m-route-card__walk">
-            <User size={12} />
-            {proximity}
-          </span>
-          <span
-            className="m-verify-badge"
-            aria-label="Needs verification: unverified demo route data"
-          >
-            <AlertTriangle size={10} />
-            Needs verification
-          </span>
-        </div>
-      </div>
-
-      <div
-        className="m-route-card__action"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
+        {stages.map(({ stage, point }) => {
+          const active = stage.id === selected?.stage.id;
+          return (
+            <circle
+              key={stage.id}
+              cx={point.x}
+              cy={point.y}
+              r={active ? 7 : 5}
+              fill={
+                active
+                  ? 'var(--stage-accent-electric)'
+                  : 'var(--stage-surface-primary)'
+              }
+              stroke={
+                active ? 'var(--stage-surface-primary)' : 'var(--stage-border-strong)'
+              }
+              strokeWidth="2"
+            />
+          );
+        })}
+        <circle
+          cx={originPoint.x}
+          cy={originPoint.y}
+          r="6"
+          fill="var(--stage-surface-primary)"
+          stroke="var(--stage-accent-electric)"
+          strokeWidth="3"
+        />
+      </svg>
+      <span className="m-map-preview__label">
+        <MapPin size={12} />
+        {label}
+      </span>
+      <button
+        type="button"
+        className="m-map-preview__cta"
+        onClick={onOpen}
       >
-        <button
-          type="button"
-          className={`m-bookmark-btn ${saved ? 'm-bookmark-btn--saved' : ''}`}
-          onClick={onToggleSave}
-          aria-label={saved ? 'Remove from saved' : 'Save route'}
-          aria-pressed={saved}
-        >
-          <Bookmark size={20} fill={saved ? 'currentColor' : 'none'} />
-        </button>
-      </div>
+        {ctaLabel}
+        <ChevronRight size={13} />
+      </button>
     </div>
   );
 };
@@ -278,114 +262,16 @@ const MobileStageCardWeb: React.FC<MobileStageCardWebProps> = ({
   onToggleSave,
   onOpenStageRoute,
   onWalkToStage,
-}) => {
-  const primaryMatch = matchesForStage[0];
-  const stageShort = stage.name.replace(' (Demo)', '');
-  const walkLabel = primaryMatch
-    ? primaryMatch.walking.totalDistanceMeters > 2500
-      ? `${(primaryMatch.walking.totalDistanceMeters / 1000).toFixed(1)} km away`
-      : `${primaryMatch.walking.estimatedMinutes} min walk (${formatWalkDistance(
-          primaryMatch.walking.totalDistanceMeters
-        )})`
-    : 'Walk estimate unavailable';
-
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      className="m-stage-card"
-      onClick={() => primaryMatch && onOpenStageRoute(primaryMatch)}
-      onKeyDown={(e) => {
-        if ((e.key === 'Enter' || e.key === ' ') && primaryMatch) {
-          e.preventDefault();
-          onOpenStageRoute(primaryMatch);
-        }
-      }}
-      aria-label={`Boarding stage ${stageShort}, ${matchesForStage.length} routes`}
-    >
-      <div className="m-stage-code-tile" aria-hidden="true">
-        <MapPin size={15} color="var(--stage-accent-electric)" />
-        <span>{stage.code.replace('STG-', '')}</span>
-      </div>
-
-      <div className="m-stage-card__body">
-        <div className="m-stage-card__title">{stageShort}</div>
-        <div className="m-stage-card__address">{stage.streetAddress}</div>
-        <div className="m-stage-card__landmark">{stage.nearestLandmark}</div>
-
-        {matchesForStage.length > 0 && (
-          <div className="m-stage-card__routes">
-            {matchesForStage.map((m) => (
-              <span key={m.route.id} className="m-stage-route-pill">
-                #{m.route.routeNumber} {m.route.destinationName}
-              </span>
-            ))}
-          </div>
-        )}
-
-        <div className="m-route-card__meta" style={{ marginTop: 4 }}>
-          <span className="m-route-card__walk">
-            <User size={12} />
-            {walkLabel}
-          </span>
-          <span className="m-verify-badge">
-            <AlertTriangle size={10} />
-            Needs verification
-          </span>
-        </div>
-
-        {primaryMatch && (
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'row',
-              gap: 8,
-              marginTop: 6,
-            }}
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              className="m-chip"
-              onClick={() => onOpenStageRoute(primaryMatch)}
-            >
-              Details
-            </button>
-            <button
-              type="button"
-              className="m-chip"
-              style={{
-                borderColor: 'var(--stage-accent-electric)',
-                color: 'var(--stage-accent-electric)',
-              }}
-              onClick={() => onWalkToStage(primaryMatch)}
-            >
-              <Navigation size={12} />
-              Walk there
-            </button>
-          </div>
-        )}
-      </div>
-
-      <div
-        className="m-route-card__action"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
-      >
-        <button
-          type="button"
-          className={`m-bookmark-btn ${saved ? 'm-bookmark-btn--saved' : ''}`}
-          onClick={onToggleSave}
-          aria-label={saved ? 'Remove stage from saved' : 'Save boarding stage'}
-          aria-pressed={saved}
-        >
-          <Bookmark size={20} fill={saved ? 'currentColor' : 'none'} />
-        </button>
-      </div>
-    </div>
-  );
-};
+}) => (
+  <StageInformationCard
+    stage={stage}
+    matchesForStage={matchesForStage}
+    saved={saved}
+    onToggleSave={onToggleSave}
+    onOpenStageRoute={onOpenStageRoute}
+    onWalkToStage={onWalkToStage}
+  />
+);
 
 export interface MobileWebExperienceProps {
   query: string;
@@ -397,6 +283,9 @@ export interface MobileWebExperienceProps {
   viewMode: StageViewMode;
   onChangeViewMode: (next: StageViewMode) => void;
   surfaceTheme: 'daylight' | 'night';
+  resolvedMode: 'light' | 'dark';
+  themePreference: ThemePreference;
+  onChangeThemePreference: (pref: ThemePreference) => void;
   onToggleTheme: () => void;
   userGpsCoords: Coordinates | null;
   isGpsLoading: boolean;
@@ -427,7 +316,9 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
   onSelectOrigin,
   viewMode,
   onChangeViewMode,
-  surfaceTheme,
+  resolvedMode,
+  themePreference,
+  onChangeThemePreference,
   onToggleTheme,
   userGpsCoords,
   isGpsLoading,
@@ -453,9 +344,7 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
   const shouldReduceMotion = useReducedMotion();
   const [prevMode, setPrevMode] = useState<StageViewMode>('overview');
   const [slideDirection, setSlideDirection] = useState<number>(0);
-  const [searchFocused, setSearchFocused] = useState(false);
   const [showOriginPicker, setShowOriginPicker] = useState(false);
-  const [demoNoticeExpanded, setDemoNoticeExpanded] = useState(false);
 
   // Saved boarding stages (complements saved routes)
   const [savedStageIds, setSavedStageIds] = useState<string[]>(
@@ -466,6 +355,7 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
   const [recentSearches, setRecentSearches] = useState<string[]>(
     loadInitialRecentSearches
   );
+  const [planNow] = useState(() => new Date());
 
   const recordRecentSearch = useCallback((term: string) => {
     const clean = term.trim();
@@ -505,6 +395,9 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
   // Routes tab filter state
   const [routesTabFilter, setRoutesTabFilter] =
     useState<RoutesTabFilter>('ALL');
+  const [nearbyFilter, setNearbyFilter] = useState<
+    'ALL' | 'COVERED' | 'SAVED'
+  >('ALL');
 
   // Horizontal swipe gesture tracking state
   const swipeStateRef = useRef<{
@@ -734,7 +627,7 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
         if (dx > 0) {
           go(
             prevMode === 'stage-details' || prevMode === 'walking-nav'
-              ? 'results'
+              ? 'nearby'
               : prevMode
           );
         }
@@ -762,11 +655,6 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
   const handleTouchCancel = useCallback(() => {
     swipeStateRef.current.active = false;
   }, []);
-
-  const nearbyRoutes = useMemo(
-    () => allRoutesFromOrigin.slice(0, 3),
-    [allRoutesFromOrigin]
-  );
 
   const savedMatches = useMemo(
     () => allRoutesFromOrigin.filter((m) => savedRouteIds.includes(m.route.id)),
@@ -844,6 +732,109 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
     }
   }, [query, osmLoading, osmOutcome]);
 
+  const handlePickPlace = useCallback(
+    (term: string) => {
+      recordRecentSearch(term);
+      onQueryChange(term);
+      const destinationKey = canonicalDestinationKey(term);
+      if (destinationKey) {
+        webAnalytics.track({
+          event_type: 'destination_search',
+          destination_key: destinationKey,
+          metadata: {
+            origin_id: analyticsOriginId,
+            source: 'route_list',
+          },
+        });
+      }
+      go('search');
+    },
+    [recordRecentSearch, onQueryChange, analyticsOriginId, go]
+  );
+
+  const handleHomeSubmit = useCallback(() => {
+    recordRecentSearch(query);
+    const destinationKey = canonicalDestinationKey(query);
+    if (destinationKey) {
+      webAnalytics.track({
+        event_type: 'destination_search',
+        destination_key: destinationKey,
+        metadata: {
+          origin_id: analyticsOriginId,
+          source: 'submit',
+          result_count: Math.min(searchResults.length, 100),
+        },
+      });
+    }
+    go('search');
+  }, [recordRecentSearch, query, analyticsOriginId, searchResults.length, go]);
+
+  const handlePlanSubmit = useCallback(() => {
+    recordRecentSearch(query);
+    const destinationKey = canonicalDestinationKey(query);
+    if (destinationKey) {
+      webAnalytics.track({
+        event_type: 'destination_search',
+        destination_key: destinationKey,
+        metadata: {
+          origin_id: analyticsOriginId,
+          source: 'submit',
+          result_count: Math.min(searchResults.length, 100),
+        },
+      });
+    }
+    submitPlaceSearch();
+  }, [
+    recordRecentSearch,
+    query,
+    analyticsOriginId,
+    searchResults.length,
+    submitPlaceSearch,
+  ]);
+
+  const handlePickSuggestion = useCallback(
+    (term: string) => {
+      recordRecentSearch(term);
+      onQueryChange(term);
+      const destinationKey = canonicalDestinationKey(term);
+      if (destinationKey) {
+        webAnalytics.track({
+          event_type: 'destination_search',
+          destination_key: destinationKey,
+          metadata: {
+            origin_id: analyticsOriginId,
+            source: 'popular_chip',
+          },
+        });
+      }
+    },
+    [recordRecentSearch, onQueryChange, analyticsOriginId]
+  );
+
+  const handleSwapJourney = useCallback(() => {
+    const needle = query.trim().toLowerCase();
+    if (needle.length > 0) {
+      const destinationOrigin = NAIROBI_CBD_ORIGINS.find((o) =>
+        [o.name, o.shortName].some((label) =>
+          label.toLowerCase().includes(needle)
+        )
+      );
+      if (destinationOrigin && destinationOrigin.id !== selectedOriginId) {
+        onSelectOrigin(destinationOrigin.id);
+        onQueryChange(origin.name);
+        return;
+      }
+    }
+    setShowOriginPicker(true);
+  }, [query, selectedOriginId, onSelectOrigin, onQueryChange, origin.name]);
+
+  const planRouteMatches = useMemo(() => {
+    if (query.trim().length === 0) {
+      return allRoutesFromOrigin.slice(0, 4);
+    }
+    return searchResults;
+  }, [query, allRoutesFromOrigin, searchResults]);
+
   // Auto-trigger Nominatim place search after brief debounce when on Search tab and local results are sparse
   useEffect(() => {
     if (viewMode !== 'search') return;
@@ -903,7 +894,7 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
           <div className="m-list-row__title">{place.title}</div>
           <div className="m-list-row__sub">
             {first
-              ? `Place on the map. ${matchedRoutes.length} unverified demo route(s) mention it.`
+              ? `Place on the map. ${matchedRoutes.length} demo route(s) mention it.`
               : 'Place found on the map, but it is not a confirmed boarding stage. STAGE has no route data for it yet.'}
           </div>
         </div>
@@ -915,34 +906,40 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
   const navItems: Array<{
     id: StageViewMode;
     label: string;
-    icon: React.ReactNode;
+    icon: IconComponent;
     matches: StageViewMode[];
     badgeCount?: number;
   }> = [
     {
       id: 'overview',
       label: 'Home',
-      icon: <Home size={20} />,
+      icon: Home,
       matches: ['overview'],
     },
     {
       id: 'search',
       label: 'Search',
-      icon: <Search size={20} />,
+      icon: Search,
       matches: ['search'],
     },
     {
-      id: 'results',
-      label: 'Routes',
-      icon: <Layers size={20} />,
-      matches: ['results', 'stage-details', 'walking-nav'],
+      id: 'nearby',
+      label: 'Stages',
+      icon: MapPin,
+      matches: ['nearby', 'results', 'stage-details', 'walking-nav'],
     },
     {
       id: 'saved',
       label: 'Saved',
-      icon: <Bookmark size={20} />,
+      icon: Bookmark,
       matches: ['saved'],
       badgeCount: totalSavedCount,
+    },
+    {
+      id: 'profile',
+      label: 'Profile',
+      icon: User,
+      matches: ['profile'],
     },
   ];
 
@@ -963,53 +960,14 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
 
   return (
     <div
-      className="stage-mobile-shell"
+      className={`stage-mobile-shell stage-smart-shell ${
+        viewMode === 'stage-details' ? 'stage-smart-shell--detail' : ''
+      }`}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchCancel}
     >
-      {/* Top Header (consistent across all tabs) */}
-      <header className="m-header">
-        <div className="m-header__brand-col">
-          <button
-            type="button"
-            className="m-brand-lockup"
-            onClick={() => go('overview')}
-            aria-label="STAGE — Return to Home"
-          >
-            <StageBrandMark size={26} />
-            <span className="m-brand-lockup__word">STAGE</span>
-          </button>
-
-          <button
-            type="button"
-            className="m-loc-selector"
-            onClick={() => setShowOriginPicker(true)}
-            aria-label="Change starting location"
-          >
-            {isGpsActive ? (
-              <Crosshair size={12} className="m-loc-selector__icon" />
-            ) : (
-              <MapPin size={12} className="m-loc-selector__icon" />
-            )}
-            <span>{isGpsActive ? 'Live GPS' : `${origin.shortName} CBD`}</span>
-            <ChevronDown size={13} className="m-loc-selector__chev" />
-          </button>
-        </div>
-
-        <button
-          type="button"
-          className="m-theme-btn"
-          onClick={onToggleTheme}
-          aria-label={`Switch to ${
-            surfaceTheme === 'night' ? 'light' : 'dark'
-          } theme`}
-        >
-          {surfaceTheme === 'night' ? <Sun size={18} /> : <Moon size={18} />}
-        </button>
-      </header>
-
       {/* Main Mobile Content with directional tab transitions */}
       <main className="m-content">
         <AnimatePresence mode="wait" initial={false}>
@@ -1025,389 +983,79 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
             }
             {...screenMotionProps}
           >
-            {/* 1. HOME TAB (matches MobileHomeScreen.tsx) */}
+            {/* 1. HOME TAB — Smartraveller-inspired hero + search card + recents */}
             {viewMode === 'overview' && (
-              <>
-                <div className="m-hero">
-                  <h1 className="m-hero__title">Where to?</h1>
-                  <p className="m-hero__subtitle">
-                    Find a place, route or stage
-                  </p>
-                </div>
+              <SmartHomeView
+                origin={origin}
+                isGpsActive={isGpsActive}
+                isGpsLoading={isGpsLoading}
+                gpsError={gpsError}
+                onOpenOriginPicker={() => setShowOriginPicker(true)}
+                resolvedMode={resolvedMode}
+                onToggleTheme={onToggleTheme}
+                query={query}
+                onQueryChange={onQueryChange}
+                onSubmit={handleHomeSubmit}
+                recentSearches={recentSearches}
+                onPickPlace={handlePickPlace}
+                onClearRecents={clearRecentSearches}
+                allMatches={allRoutesFromOrigin}
+              />
+            )}
 
-                <div className="m-search-stack">
-                  <form
-                    className={`m-search-field ${
-                      searchFocused ? 'm-search-field--focused' : ''
-                    }`}
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      recordRecentSearch(query);
-                      const destinationKey = canonicalDestinationKey(query);
-                      if (destinationKey) {
-                        webAnalytics.track({
-                          event_type: 'destination_search',
-                          destination_key: destinationKey,
-                          metadata: {
-                            origin_id: analyticsOriginId,
-                            source: 'submit',
-                            result_count: Math.min(searchResults.length, 100),
-                          },
-                        });
-                      }
-                      go('search');
-                    }}
+            {/* 2. SEARCH TAB — Plan your journey */}
+            {viewMode === 'search' && (
+              <SmartPlanView
+                origin={origin}
+                isGpsActive={isGpsActive}
+                onOpenOriginPicker={() => setShowOriginPicker(true)}
+                query={query}
+                onQueryChange={(value) => {
+                  onQueryChange(value);
+                  requestIdRef.current += 1;
+                  lastQueryRef.current = null;
+                  setOsmLoading(false);
+                  setOsmOutcome(null);
+                }}
+                onSubmitSearch={handlePlanSubmit}
+                onSwap={handleSwapJourney}
+                onBack={() => go('overview')}
+                resolvedMode={resolvedMode}
+                onToggleTheme={onToggleTheme}
+                routes={planRouteMatches}
+                selectedRouteId={selectedRouteId}
+                onOpenRoute={openRoute}
+                isRouteSaved={isRouteSaved}
+                onToggleSaveRoute={onToggleSaveRoute}
+                now={planNow}
+                suggestions={[...QUICK_DESTINATION_SUGGESTIONS]}
+                onPickSuggestion={handlePickSuggestion}
+                beforeRoutes={
+                  <div
+                    className="m-filter-pills"
+                    role="group"
+                    aria-label="Search filters"
+                    data-no-tab-swipe="true"
                   >
-                    <Search size={19} className="m-search-field__icon" />
-                    <input
-                      type="search"
-                      className="m-search-field__input"
-                      value={query}
-                      onChange={(e) => onQueryChange(e.target.value)}
-                      onFocus={() => setSearchFocused(true)}
-                      onBlur={() => setSearchFocused(false)}
-                      placeholder="e.g. Ngong, Westlands, 25…"
-                      aria-label="Search destination, corridor, route or stage"
-                    />
-                    {query.length > 0 && (
-                      <button
-                        type="button"
-                        className="m-search-field__clear"
-                        onClick={() => onQueryChange('')}
-                        aria-label="Clear search"
-                      >
-                        <XCircle size={18} />
-                      </button>
-                    )}
-                  </form>
-
-                  <button
-                    type="button"
-                    className={`m-loc-btn ${
-                      isGpsActive ? 'm-loc-btn--active' : ''
-                    }`}
-                    onClick={
-                      isGpsActive
-                        ? () => setShowOriginPicker(true)
-                        : onRequestGps
-                    }
-                    aria-label="My location"
-                  >
-                    <Crosshair
-                      size={17}
-                      color={
-                        isGpsActive
-                          ? 'var(--stage-accent-electric)'
-                          : 'var(--stage-ink-secondary)'
-                      }
-                    />
-                    <span className="m-loc-btn__label">
-                      {isGpsLoading
-                        ? 'Finding location…'
-                        : isGpsActive
-                        ? 'Live GPS active'
-                        : 'My location'}
-                    </span>
-                    {!isGpsActive && !isGpsLoading && (
-                      <ChevronRight size={17} color="var(--stage-ink-muted)" />
-                    )}
-                  </button>
-
-                  {gpsError && (
-                    <div className="m-gps-warning">
-                      {gpsError} Using selected landmark.
-                    </div>
-                  )}
-                </div>
-
-                <hr className="m-divider" />
-
-                {/* Popular Section */}
-                <section className="m-section" aria-label="Popular destinations">
-                  <div className="m-section__row">
-                    <h2 className="m-section__title">Popular</h2>
-                    <button
-                      type="button"
-                      className="m-section__link"
-                      onClick={() => go('results')}
-                    >
-                      See all
-                    </button>
-                  </div>
-
-                  <div className="m-popular-scroll" data-no-tab-swipe="true">
-                    {POPULAR_DESTINATIONS.map((name) => {
-                      const n = countRoutesFor(allRoutesFromOrigin, name);
-                      const tone =
-                        DESTINATION_TONES[name] ?? DESTINATION_TONES.Juja;
+                    {SEARCH_FILTERS.map((f) => {
+                      const active = f === searchFilter;
                       return (
                         <button
-                          key={name}
+                          key={f}
                           type="button"
-                          className="m-dest-card"
-                          onClick={() => {
-                            recordRecentSearch(name);
-                            onQueryChange(name);
-                            const destinationKey =
-                              canonicalDestinationKey(name);
-                            if (destinationKey) {
-                              webAnalytics.track({
-                                event_type: 'destination_search',
-                                destination_key: destinationKey,
-                                metadata: {
-                                  origin_id: analyticsOriginId,
-                                  source: 'popular_chip',
-                                },
-                              });
-                            }
-                            go('search');
-                          }}
-                          aria-label={`${name}, ${n} ${
-                            n === 1 ? 'route' : 'routes'
+                          className={`m-filter-pill ${
+                            active ? 'm-filter-pill--active' : ''
                           }`}
+                          onClick={() => setSearchFilter(f)}
+                          aria-pressed={active}
                         >
-                          <div
-                            className="m-dest-card__art"
-                            style={{
-                              background: tone.bg,
-                              color: tone.fg,
-                            }}
-                          >
-                            <span className="m-dest-card__arc1" />
-                            <span className="m-dest-card__arc2" />
-                            <span
-                              className="m-dest-card__pin"
-                              style={{ backgroundColor: tone.fg }}
-                            />
-                          </div>
-                          <div className="m-dest-card__body">
-                            <span className="m-dest-card__name">{name}</span>
-                            <span className="m-dest-card__count">
-                              {n} {n === 1 ? 'route' : 'routes'}
-                            </span>
-                          </div>
+                          {f}
                         </button>
                       );
                     })}
                   </div>
-                </section>
-
-                <hr className="m-divider" />
-
-                {/* Nearby Boarding Stages & Routes Section */}
-                <section className="m-section" aria-label="Nearby routes">
-                  <div className="m-section__row">
-                    <h2 className="m-section__title">Nearby</h2>
-                    <button
-                      type="button"
-                      className="m-section__link"
-                      onClick={() => go('results')}
-                    >
-                      All {allRoutesFromOrigin.length} routes
-                    </button>
-                  </div>
-
-                  <div className="m-route-stack">
-                    {nearbyRoutes.map((m) => (
-                      <MobileRouteCardWeb
-                        key={m.route.id}
-                        match={m}
-                        variant="nearby"
-                        onPress={() => openRoute(m)}
-                        saved={isRouteSaved(m.route.id)}
-                        onToggleSave={() => onToggleSaveRoute(m.route.id)}
-                      />
-                    ))}
-                  </div>
-                </section>
-              </>
-            )}
-
-            {/* 2. SEARCH TAB (matches MobileSearchCard.tsx) */}
-            {viewMode === 'search' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div className="m-page-header">
-                  <div>
-                    <h1 className="m-page-title">Search</h1>
-                    <p className="m-page-subtitle">
-                      Search destinations, route numbers or CBD boarding stages
-                    </p>
-                  </div>
-                </div>
-
-                <form
-                  className="m-search-field m-search-field--focused"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    recordRecentSearch(query);
-                    const destinationKey = canonicalDestinationKey(query);
-                    if (destinationKey) {
-                      webAnalytics.track({
-                        event_type: 'destination_search',
-                        destination_key: destinationKey,
-                        metadata: {
-                          origin_id: analyticsOriginId,
-                          source: 'submit',
-                          result_count: Math.min(searchResults.length, 100),
-                        },
-                      });
-                    }
-                    submitPlaceSearch();
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => go('overview')}
-                    aria-label="Back to Home"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: 'var(--stage-ink-primary)',
-                    }}
-                  >
-                    <ArrowLeft size={20} />
-                  </button>
-                  <input
-                    type="search"
-                    className="m-search-field__input"
-                    value={query}
-                    onChange={(e) => {
-                      onQueryChange(e.target.value);
-                      requestIdRef.current += 1;
-                      lastQueryRef.current = null;
-                      setOsmLoading(false);
-                      setOsmOutcome(null);
-                    }}
-                    placeholder="Find a place, route or stage"
-                    aria-label="Find a place, route or stage"
-                  />
-                  {query.length > 0 && (
-                    <button
-                      type="button"
-                      className="m-search-field__clear"
-                      onClick={() => {
-                        onQueryChange('');
-                        requestIdRef.current += 1;
-                        lastQueryRef.current = null;
-                        setOsmLoading(false);
-                        setOsmOutcome(null);
-                      }}
-                      aria-label="Clear search"
-                    >
-                      <X size={18} />
-                    </button>
-                  )}
-                </form>
-
-                {/* Recent Searches */}
-                {query.trim().length === 0 && recentSearches.length > 0 && (
-                  <div
-                    style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                      }}
-                    >
-                      <div className="m-group-label">Recent searches</div>
-                      <button
-                        type="button"
-                        className="m-section__link"
-                        style={{ fontSize: 12 }}
-                        onClick={clearRecentSearches}
-                      >
-                        Clear
-                      </button>
-                    </div>
-                    <div className="m-chip-grid">
-                      {recentSearches.map((item) => (
-                        <button
-                          key={item}
-                          type="button"
-                          className="m-chip"
-                          onClick={() => {
-                            recordRecentSearch(item);
-                            onQueryChange(item);
-                          }}
-                        >
-                          <Clock
-                            size={12}
-                            color="var(--stage-ink-secondary)"
-                          />
-                          {item}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Quick Destination Suggestions when query is empty */}
-                {query.trim().length === 0 && (
-                  <div
-                    style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
-                  >
-                    <div className="m-group-label">Suggested destinations</div>
-                    <div className="m-chip-grid">
-                      {QUICK_DESTINATION_SUGGESTIONS.map((suggestion) => (
-                        <button
-                          key={suggestion}
-                          type="button"
-                          className="m-chip"
-                          onClick={() => {
-                            recordRecentSearch(suggestion);
-                            onQueryChange(suggestion);
-                            const destinationKey =
-                              canonicalDestinationKey(suggestion);
-                            if (destinationKey) {
-                              webAnalytics.track({
-                                event_type: 'destination_search',
-                                destination_key: destinationKey,
-                                metadata: {
-                                  origin_id: analyticsOriginId,
-                                  source: 'popular_chip',
-                                },
-                              });
-                            }
-                          }}
-                        >
-                          <MapPin
-                            size={12}
-                            color="var(--stage-accent-electric)"
-                          />
-                          {suggestion}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div
-                  className="m-filter-pills"
-                  role="group"
-                  aria-label="Search filters"
-                  data-no-tab-swipe="true"
-                >
-                  {SEARCH_FILTERS.map((f) => {
-                    const active = f === searchFilter;
-                    return (
-                      <button
-                        key={f}
-                        type="button"
-                        className={`m-filter-pill ${
-                          active ? 'm-filter-pill--active' : ''
-                        }`}
-                        onClick={() => setSearchFilter(f)}
-                        aria-pressed={active}
-                      >
-                        {f}
-                      </button>
-                    );
-                  })}
-                </div>
-
+                }
+              >
                 {shouldShowSearchGroup('Destinations') &&
                   destinationsSummary.length > 0 && (
                     <div
@@ -1488,32 +1136,6 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
                   </div>
                 )}
 
-                {shouldShowSearchGroup('Routes') && searchResults.length > 0 && (
-                  <div
-                    style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
-                  >
-                    <div className="m-group-label">
-                      Routes ({searchResults.length})
-                    </div>
-                    <div className="m-route-stack">
-                      {searchResults.map((m) => (
-                        <MobileRouteCardWeb
-                          key={m.route.id}
-                          match={m}
-                          variant="result"
-                          selected={
-                            selectedRouteId !== null &&
-                            m.route.id === selectedRouteId
-                          }
-                          onPress={() => openRoute(m)}
-                          saved={isRouteSaved(m.route.id)}
-                          onToggleSave={() => onToggleSaveRoute(m.route.id)}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                )}
-
                 {osmLoading && (
                   <div
                     style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
@@ -1568,50 +1190,205 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
                     )}
                   </div>
                 )}
+              </SmartPlanView>
+            )}
 
-                {searchResults.length === 0 && !osmLoading && (
-                  <div className="m-empty-box">
-                    <Compass size={22} color="var(--stage-ink-muted)" />
-                    <div className="m-empty-box__title">No matching routes</div>
-                    <div className="m-empty-box__sub">
-                      Try another destination, corridor or stage name, or press
-                      Enter to search Kenya map places.
+            {/* 2b. STAGES TAB (Nearby stages directory) */}
+            {viewMode === 'nearby' && (
+              <div className="sm-screen">
+                <header className="sm-screen-header">
+                  <div className="sm-screen-header__row">
+                    <div>
+                      <span className="sm-screen-header__eyebrow">
+                        Nairobi CBD stages
+                      </span>
+                      <h1 className="sm-screen-header__title">Nearby stages</h1>
+                      <p className="sm-screen-header__sub">
+                        Walking from{' '}
+                        {isGpsActive ? 'your live location' : origin.name}
+                      </p>
                     </div>
-                    {query.trim().length > 0 && (
+                    <button
+                      type="button"
+                      className="sm-screen-header__btn"
+                      onClick={onToggleTheme}
+                      aria-label={`Switch to ${
+                        resolvedMode === 'dark' ? 'light' : 'dark'
+                      } theme`}
+                    >
+                      {resolvedMode === 'dark' ? (
+                        <Sun size={18} />
+                      ) : (
+                        <Moon size={18} />
+                      )}
+                    </button>
+                  </div>
+                  <div className="sm-screen-header__chips">
+                    <button
+                      type="button"
+                      className="sm-screen-header__chip"
+                      onClick={() => setShowOriginPicker(true)}
+                    >
+                      <MapPin size={13} />
+                      {isGpsActive ? 'Live GPS' : origin.shortName}
+                    </button>
+                    <span className="sm-screen-header__chip sm-screen-header__chip--static">
+                      <MapPin size={13} />
+                      {
+                        stagesWithRoutes.filter((s) => s.matches.length > 0)
+                          .length
+                      }{' '}
+                      stages
+                    </span>
+                  </div>
+                </header>
+                <div className="sm-screen-body">
+                <LocationIndicator
+                  variant="page"
+                  isGpsActive={isGpsActive}
+                  label={`Starting from ${
+                    isGpsActive ? 'live GPS' : origin.shortName
+                  } · Change`}
+                  onPress={() => setShowOriginPicker(true)}
+                  ariaLabel="Change starting point"
+                />
+
+                <MobileMapPreviewWeb
+                  origin={userGpsCoords ?? origin.coordinates}
+                  selectedStageId={stagesWithRoutes[0]?.stage.id}
+                  label={`${
+                    stagesWithRoutes.filter((s) => s.matches.length > 0).length
+                  } stages in the catalogue`}
+                  ctaLabel="All routes"
+                  onOpen={() => go('results')}
+                />
+
+                <div
+                  className="m-filter-pills"
+                  role="group"
+                  aria-label="Filter boarding stages"
+                  data-no-tab-swipe="true"
+                >
+                  {(
+                    [
+                      { id: 'ALL', label: 'All stages' },
+                      { id: 'COVERED', label: 'Covered' },
+                      { id: 'SAVED', label: `Saved · ${savedStagesList.length}` },
+                    ] as const
+                  ).map((pill) => {
+                    const active = nearbyFilter === pill.id;
+                    return (
                       <button
+                        key={pill.id}
                         type="button"
-                        className="m-empty-box__cta"
-                        onClick={() => onQueryChange('')}
+                        className={`m-filter-pill ${
+                          active ? 'm-filter-pill--active' : ''
+                        }`}
+                        onClick={() => setNearbyFilter(pill.id)}
+                        aria-pressed={active}
                       >
-                        Reset search
+                        {pill.label}
                       </button>
-                    )}
+                    );
+                  })}
+                </div>
+
+                {stagesWithRoutes.filter((s) => s.matches.length > 0).length ===
+                0 ? (
+                  <div className="m-empty-box">
+                    <MapPin size={24} color="var(--stage-ink-muted)" />
+                    <div className="m-empty-box__title">No stages found</div>
+                  </div>
+                ) : (
+                  <div className="m-route-stack">
+                    {stagesWithRoutes
+                      .filter((s) => s.matches.length > 0)
+                      .slice()
+                      .sort(
+                        (a, b) =>
+                          a.matches[0].walking.totalDistanceMeters -
+                          b.matches[0].walking.totalDistanceMeters
+                      )
+                      .filter((s) => {
+                        if (nearbyFilter === 'COVERED') {
+                          return s.stage.shelterAvailable;
+                        }
+                        if (nearbyFilter === 'SAVED') {
+                          return isStageSaved(s.stage.id);
+                        }
+                        return true;
+                      })
+                      .map(({ stage, matches }) => (
+                        <MobileStageCardWeb
+                          key={stage.id}
+                          stage={stage}
+                          matchesForStage={matches}
+                          saved={isStageSaved(stage.id)}
+                          onToggleSave={() => toggleSaveStage(stage.id)}
+                          onOpenStageRoute={openRoute}
+                          onWalkToStage={startWalkToStage}
+                        />
+                      ))}
                   </div>
                 )}
+
+                <button
+                  type="button"
+                  className="m-btn-outline"
+                  onClick={() => go('results')}
+                >
+                  <Layers size={15} />
+                  Browse all {allRoutesFromOrigin.length} routes
+                </button>
+                </div>
               </div>
             )}
 
             {/* 3. ROUTES TAB (Android-style Routes & Boarding Stages directory) */}
             {viewMode === 'results' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div className="m-page-header">
-                  <div>
-                    <h1 className="m-page-title">
-                      {routesTabFilter === 'STAGES'
-                        ? 'Boarding stages'
-                        : 'All routes'}
-                    </h1>
-                    <p className="m-page-subtitle">
-                      From {isGpsActive ? 'your live GPS' : origin.name}
-                    </p>
+              <div className="sm-screen">
+                <header className="sm-screen-header">
+                  <div className="sm-screen-header__row">
+                    <div>
+                      <span className="sm-screen-header__eyebrow">
+                        {routesTabFilter === 'STAGES'
+                          ? 'Boarding stages'
+                          : 'From your starting point'}
+                      </span>
+                      <h1 className="sm-screen-header__title">
+                        {routesTabFilter === 'STAGES'
+                          ? 'Boarding stages'
+                          : 'All routes'}
+                      </h1>
+                      <p className="sm-screen-header__sub">
+                        From {isGpsActive ? 'your live GPS' : origin.name}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="sm-screen-header__btn"
+                      onClick={onToggleTheme}
+                      aria-label={`Switch to ${
+                        resolvedMode === 'dark' ? 'light' : 'dark'
+                      } theme`}
+                    >
+                      {resolvedMode === 'dark' ? (
+                        <Sun size={18} />
+                      ) : (
+                        <Moon size={18} />
+                      )}
+                    </button>
                   </div>
-                  <span className="m-page-count">
-                    {routesTabFilter === 'STAGES'
-                      ? `${stagesWithRoutes.length} stages`
-                      : `${filteredRoutesTabMatches.length} routes`}
-                  </span>
-                </div>
-
+                  <div className="sm-screen-header__chips">
+                    <span className="sm-screen-header__chip sm-screen-header__chip--static">
+                      <Layers size={13} />
+                      {routesTabFilter === 'STAGES'
+                        ? `${stagesWithRoutes.length} stages`
+                        : `${filteredRoutesTabMatches.length} routes`}
+                    </span>
+                  </div>
+                </header>
+                <div className="sm-screen-body">
                 {/* Vehicle & Stage view filter pills */}
                 <div
                   className="m-filter-pills"
@@ -1661,10 +1438,10 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
                 ) : (
                   <div className="m-route-stack">
                     {filteredRoutesTabMatches.map((m) => (
-                      <MobileRouteCardWeb
+                      <SmartRouteCard
                         key={m.route.id}
                         match={m}
-                        variant="result"
+                        now={planNow}
                         selected={
                           selectedRouteId !== null &&
                           m.route.id === selectedRouteId
@@ -1676,26 +1453,49 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
                     ))}
                   </div>
                 )}
+                </div>
               </div>
             )}
 
             {/* 4. SAVED TAB (matches MobileSavedScreen.tsx + saved boarding stages) */}
             {viewMode === 'saved' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div className="m-page-header">
-                  <div>
-                    <h1 className="m-page-title">Saved</h1>
-                    <p className="m-page-subtitle">
-                      Bookmarked routes and boarding stages for quick access
-                    </p>
+              <div className="sm-screen">
+                <header className="sm-screen-header">
+                  <div className="sm-screen-header__row">
+                    <div>
+                      <span className="sm-screen-header__eyebrow">
+                        Your journeys
+                      </span>
+                      <h1 className="sm-screen-header__title">Saved</h1>
+                      <p className="sm-screen-header__sub">
+                        Bookmarked routes and boarding stages for quick access
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="sm-screen-header__btn"
+                      onClick={onToggleTheme}
+                      aria-label={`Switch to ${
+                        resolvedMode === 'dark' ? 'light' : 'dark'
+                      } theme`}
+                    >
+                      {resolvedMode === 'dark' ? (
+                        <Sun size={18} />
+                      ) : (
+                        <Moon size={18} />
+                      )}
+                    </button>
                   </div>
                   {totalSavedCount > 0 && (
-                    <span className="m-page-count">
-                      {totalSavedCount} saved
-                    </span>
+                    <div className="sm-screen-header__chips">
+                      <span className="sm-screen-header__chip sm-screen-header__chip--static">
+                        <Bookmark size={13} />
+                        {totalSavedCount} saved
+                      </span>
+                    </div>
                   )}
-                </div>
-
+                </header>
+                <div className="sm-screen-body">
                 {totalSavedCount === 0 ? (
                   <div className="m-empty-box">
                     <Bookmark size={26} color="var(--stage-ink-muted)" />
@@ -1707,7 +1507,7 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
                     <button
                       type="button"
                       className="m-empty-box__cta"
-                      onClick={() => go('results')}
+                      onClick={() => go('nearby')}
                     >
                       <Layers size={15} />
                       Browse routes &amp; stages
@@ -1730,10 +1530,10 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
                         </div>
                         <div className="m-route-stack">
                           {savedMatches.map((m) => (
-                            <MobileRouteCardWeb
+                            <SmartRouteCard
                               key={m.route.id}
                               match={m}
-                              variant="nearby"
+                              now={planNow}
                               onPress={() => openRoute(m)}
                               saved
                               onToggleSave={() => onToggleSaveRoute(m.route.id)}
@@ -1791,316 +1591,289 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
                     </button>
                   </div>
                 )}
+                </div>
               </div>
             )}
 
-            {/* 5. ROUTE DETAILS VIEW (matches MobileStageDetailAndNav.tsx) */}
-            {viewMode === 'stage-details' && activeMatch && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <div className="m-detail-topbar">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      go(prevMode === 'stage-details' ? 'overview' : prevMode)
-                    }
-                    aria-label="Back"
-                    style={{
-                      width: 36,
-                      height: 36,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'flex-start',
-                      color: 'var(--stage-ink-primary)',
-                    }}
-                  >
-                    <ArrowLeft size={22} />
-                  </button>
-                  <span className="m-detail-topbar__title">Route Details</span>
-                  <button
-                    type="button"
-                    className={`m-bookmark-btn ${
-                      isRouteSaved(activeMatch.route.id)
-                        ? 'm-bookmark-btn--saved'
-                        : ''
-                    }`}
-                    onClick={() => onToggleSaveRoute(activeMatch.route.id)}
-                    aria-label={
-                      isRouteSaved(activeMatch.route.id)
-                        ? 'Remove from saved'
-                        : 'Save route'
-                    }
-                  >
-                    <Bookmark
-                      size={21}
-                      fill={
-                        isRouteSaved(activeMatch.route.id)
-                          ? 'currentColor'
-                          : 'none'
-                      }
-                    />
-                  </button>
-                </div>
-
-                <div className="m-detail-card m-detail-card--row">
-                  <div
-                    className="m-route-badge"
-                    style={{
-                      width: 58,
-                      height: 58,
-                      borderRadius: 17.4,
-                      fontSize: 22,
-                    }}
-                  >
-                    {activeMatch.route.routeNumber}
-                  </div>
-                  <div
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 4,
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontSize: 20,
-                        fontWeight: 800,
-                        color: 'var(--stage-ink-primary)',
-                      }}
-                    >
-                      {activeMatch.route.destinationName}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 13,
-                        color: 'var(--stage-ink-secondary)',
-                      }}
-                    >
-                      {activeMatch.origin.shortName} →{' '}
-                      {activeMatch.route.destinationName}
-                    </div>
+            {/* 4b. PROFILE TAB (theme, location, data, about) */}
+            {viewMode === 'profile' && (
+              <div className="sm-screen">
+                <header className="sm-screen-header">
+                  <div className="sm-screen-header__row">
                     <div>
-                      <span className="m-verify-badge">
-                        <AlertTriangle size={11} />
-                        Needs verification
+                      <span className="sm-screen-header__eyebrow">
+                        STAGE Nairobi
                       </span>
+                      <h1 className="sm-screen-header__title">Profile</h1>
+                      <p className="sm-screen-header__sub">
+                        Settings, theme and location
+                      </p>
                     </div>
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <h2
-                    style={{
-                      fontSize: 16,
-                      fontWeight: 700,
-                      color: 'var(--stage-ink-primary)',
-                    }}
-                  >
-                    Boarding stage
-                  </h2>
-                  <button
-                    type="button"
-                    className="m-section__link"
-                    onClick={() => toggleSaveStage(activeMatch.stage.id)}
-                  >
-                    {isStageSaved(activeMatch.stage.id)
-                      ? 'Stage saved ✓'
-                      : 'Save stage'}
-                  </button>
-                </div>
-
-                <div className="m-detail-card">
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'row',
-                      gap: 12,
-                      alignItems: 'flex-start',
-                    }}
-                  >
-                    <MapPin
-                      size={22}
-                      color="var(--stage-accent-electric)"
-                      style={{ marginTop: 2, flexShrink: 0 }}
-                    />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div
-                        style={{
-                          fontSize: 16,
-                          fontWeight: 700,
-                          color: 'var(--stage-ink-primary)',
-                        }}
-                      >
-                        {activeMatch.stage.name.replace(' (Demo)', '')}
-                      </div>
-                      <div
-                        style={{
-                          fontSize: 13,
-                          color: 'var(--stage-ink-secondary)',
-                          marginTop: 2,
-                        }}
-                      >
-                        {activeMatch.stage.streetAddress}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'row',
-                      gap: 8,
-                      alignItems: 'center',
-                    }}
-                  >
-                    <User size={14} color="var(--stage-ink-secondary)" />
-                    <span
-                      style={{
-                        fontSize: 13,
-                        fontWeight: 700,
-                        color: 'var(--stage-ink-primary)',
-                      }}
+                    <button
+                      type="button"
+                      className="sm-screen-header__btn"
+                      onClick={onToggleTheme}
+                      aria-label={`Switch to ${
+                        resolvedMode === 'dark' ? 'light' : 'dark'
+                      } theme`}
                     >
-                      {activeMatch.walking.totalDistanceMeters > 2500
-                        ? `${formatWalkDistance(
-                            activeMatch.walking.totalDistanceMeters
-                          )} away`
-                        : `About ${
-                            activeMatch.walking.estimatedMinutes
-                          } min (${formatWalkDistance(
-                            activeMatch.walking.totalDistanceMeters
-                          )})`}
+                      {resolvedMode === 'dark' ? (
+                        <Sun size={18} />
+                      ) : (
+                        <Moon size={18} />
+                      )}
+                    </button>
+                  </div>
+                  <div className="sm-screen-header__chips">
+                    <span className="sm-screen-header__chip sm-screen-header__chip--static">
+                      <Crosshair size={13} />
+                      {isGpsActive ? 'Live GPS active' : 'Manual starting point'}
+                    </span>
+                    <span className="sm-screen-header__chip sm-screen-header__chip--static">
+                      {resolvedMode === 'dark' ? (
+                        <Moon size={13} />
+                      ) : (
+                        <Sun size={13} />
+                      )}
+                      {resolvedMode === 'dark' ? 'Dark' : 'Light'} appearance
                     </span>
                   </div>
+                </header>
+                <div className="sm-screen-body">
+                <div className="m-detail-card m-profile-hero">
+                  <div className="m-profile-hero__row">
+                    <span className="m-profile-hero__avatar" aria-hidden="true">
+                      <img
+                        src="/avatars/untitled-ui-phoenix-baker.png"
+                        alt=""
+                        className="m-profile-hero__avatar-img"
+                      />
+                    </span>
+                    <div>
+                      <div className="m-profile-hero__name">
+                        Nairobi commuter
+                      </div>
+                      <p className="m-profile-hero__sub">
+                        STAGE works without an account. Your theme, saved items
+                        and history stay in this browser.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="m-chip-grid">
+                    <span className="m-chip">
+                      <Crosshair size={12} />
+                      {isGpsActive ? 'Live GPS active' : 'Manual starting point'}
+                    </span>
+                    <span className="m-chip">
+                      {resolvedMode === 'dark' ? (
+                        <Moon size={12} />
+                      ) : (
+                        <Sun size={12} />
+                      )}
+                      {resolvedMode === 'dark'
+                        ? 'Dark appearance'
+                        : 'Light appearance'}
+                    </span>
+                  </div>
+                </div>
 
-                  <p
+                <div className="m-group-label">Appearance</div>
+                <div className="m-detail-card">
+                  <div
+                    className="m-theme-options"
+                    role="radiogroup"
+                    aria-label="Theme preference"
+                  >
+                    {(
+                      [
+                        {
+                          value: 'system' as ThemePreference,
+                          label: 'System',
+                          icon: <Monitor size={16} />,
+                        },
+                        {
+                          value: 'light' as ThemePreference,
+                          label: 'Light',
+                          icon: <Sun size={16} />,
+                        },
+                        {
+                          value: 'dark' as ThemePreference,
+                          label: 'Dark',
+                          icon: <Moon size={16} />,
+                        },
+                      ]
+                    ).map((option) => {
+                      const active = themePreference === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          className={`m-theme-option ${
+                            active ? 'm-theme-option--active' : ''
+                          }`}
+                          onClick={() =>
+                            onChangeThemePreference(option.value)
+                          }
+                        >
+                          {option.icon}
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="m-profile-hint">
+                    {themePreference === 'system'
+                      ? `Following your device setting — STAGE is currently ${resolvedMode}.`
+                      : `STAGE always uses the ${themePreference} theme in this browser.`}
+                  </p>
+                </div>
+
+                <div className="m-group-label">Location</div>
+                <div className="m-detail-card">
+                  <div className="m-profile-row">
+                    <div>
+                      <div className="m-profile-row__title">Starting point</div>
+                      <p className="m-profile-hint">
+                        {isGpsActive
+                          ? 'Using live browser location for walking distances.'
+                          : origin.name}
+                      </p>
+                    </div>
+                    <MapPin size={19} color="var(--stage-accent-electric)" />
+                  </div>
+                  {gpsError && (
+                    <p className="m-profile-hint m-profile-hint--warn">
+                      {gpsError}
+                    </p>
+                  )}
+                  <div
                     style={{
-                      fontSize: 14,
-                      lineHeight: '20px',
-                      color: 'var(--stage-ink-secondary)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
                     }}
                   >
-                    {activeMatch.stage.bayDescription}
+                    <button
+                      type="button"
+                      className="m-btn-outline"
+                      onClick={onRequestGps}
+                      disabled={isGpsLoading}
+                    >
+                      <Crosshair size={15} />
+                      {isGpsLoading
+                        ? 'Finding your location…'
+                        : isGpsActive
+                          ? 'Refresh live location'
+                          : 'Use current location'}
+                    </button>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        type="button"
+                        className="m-btn-outline"
+                        style={{ flex: 1 }}
+                        onClick={() => setShowOriginPicker(true)}
+                      >
+                        <MapPin size={15} />
+                        Change starting point
+                      </button>
+                      {isGpsActive && (
+                        <button
+                          type="button"
+                          className="m-btn-outline"
+                          style={{ flex: 1 }}
+                          onClick={onClearGps}
+                        >
+                          Use CBD landmark
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="m-group-label">Your data</div>
+                <div className="m-detail-card">
+                  <div className="m-profile-row">
+                    <span className="m-profile-row__title">Saved journeys</span>
+                    <span className="m-profile-row__value">
+                      {savedMatches.length}
+                    </span>
+                  </div>
+                  <div className="m-profile-row">
+                    <span className="m-profile-row__title">Saved stages</span>
+                    <span className="m-profile-row__value">
+                      {savedStagesList.length}
+                    </span>
+                  </div>
+                  <div className="m-profile-row">
+                    <span className="m-profile-row__title">
+                      Recent searches
+                    </span>
+                    <span className="m-profile-row__value">
+                      {recentSearches.length}
+                    </span>
+                  </div>
+                  {recentSearches.length > 0 && (
+                    <button
+                      type="button"
+                      className="m-btn-outline"
+                      onClick={clearRecentSearches}
+                    >
+                      <Trash2 size={15} />
+                      Clear recent searches
+                    </button>
+                  )}
+                </div>
+
+                <div className="m-group-label">About</div>
+                <div className="m-detail-card">
+                  <div className="m-profile-row">
+                    <span className="m-profile-row__title">
+                      STAGE Nairobi
+                    </span>
+                    <span className="m-profile-row__value">v0.2.0</span>
+                  </div>
+                  <p className="m-profile-hint">
+                    Route, stage, walking and operator details come from the
+                    demo dataset for interface evaluation. Confirm on the ground
+                    before boarding. Live vehicle tracking, payments and fares
+                    are not part of STAGE.
                   </p>
-
-                  <button
-                    type="button"
-                    className="m-btn-outline m-btn-outline--hero"
-                    onClick={() => startWalkToStage(activeMatch)}
+                  <ServiceAlertCard
+                    tone="warning"
+                    icon={<Shield size={15} />}
                   >
-                    <Globe size={16} color="var(--stage-accent-electric)" />
-                    Show map
-                  </button>
+                    Fares are not shown because no reliable fare source is
+                    connected.
+                  </ServiceAlertCard>
                 </div>
-
-                <h2
-                  style={{
-                    fontSize: 16,
-                    fontWeight: 700,
-                    color: 'var(--stage-ink-primary)',
-                  }}
-                >
-                  About this route
-                </h2>
-                <p
-                  style={{
-                    fontSize: 14,
-                    lineHeight: '20px',
-                    color: 'var(--stage-ink-secondary)',
-                  }}
-                >
-                  {activeMatch.route.boardingTip} Via{' '}
-                  {activeMatch.route.corridorName}.
-                </p>
-                <p
-                  style={{
-                    fontSize: 12.5,
-                    lineHeight: '17px',
-                    fontWeight: 500,
-                    color: 'var(--stage-amber)',
-                  }}
-                >
-                  {activeMatch.route.verificationNote}
-                </p>
-
-                <h2
-                  style={{
-                    fontSize: 16,
-                    fontWeight: 700,
-                    color: 'var(--stage-ink-primary)',
-                  }}
-                >
-                  Stops
-                </h2>
-                <div className="m-stops-timeline">
-                  {activeMatch.route.popularStops.map((stop, idx) => {
-                    const isLast =
-                      idx === activeMatch.route.popularStops.length - 1;
-                    return (
-                      <div key={stop} className="m-stop-row">
-                        <div className="m-stop-rail">
-                          <span className="m-stop-dot" />
-                          {!isLast && <span className="m-stop-line" />}
-                        </div>
-                        <div className="m-stop-name">{stop}</div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div
-                  style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
-                >
-                  <a
-                    href={buildGoogleMapsWalkingUrl(
-                      activeMatch.origin.coordinates,
-                      activeMatch.stage.coordinates,
-                      activeMatch.stage.name
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="m-btn-outline"
-                  >
-                    <Compass size={16} color="var(--stage-accent-electric)" />
-                    Open Maps
-                  </a>
-                  <button
-                    type="button"
-                    className="m-btn-solid"
-                    onClick={() => startWalkToStage(activeMatch)}
-                  >
-                    <Navigation size={16} />
-                    Walk there
-                  </button>
                 </div>
               </div>
+            )}
+
+            {/* 5. JOURNEY TRACKING — map top, overlapping sheet, vertical timeline */}
+            {viewMode === 'stage-details' && activeMatch && (
+              <MobileJourneyTracking
+                match={activeMatch}
+                isDarkTheme={resolvedMode === 'dark'}
+                isGpsActive={isGpsActive}
+                userCoords={userGpsCoords}
+                saved={isRouteSaved(activeMatch.route.id)}
+                onToggleSave={() => onToggleSaveRoute(activeMatch.route.id)}
+                onBack={() =>
+                  go(
+                    prevMode === 'stage-details' || prevMode === 'walking-nav'
+                      ? 'overview'
+                      : prevMode
+                  )
+                }
+                onStartWalkingNav={() => startWalkToStage(activeMatch)}
+              />
             )}
           </motion.div>
         </AnimatePresence>
 
-        {/* Unverified Demo Data Notice Bar (matches MobileHeader DemoDataNoticeBar) */}
-        <button
-          type="button"
-          className="m-demo-notice"
-          onClick={() => setDemoNoticeExpanded((p) => !p)}
-          aria-label="Unverified demo data notice. Tap to expand."
-        >
-          <Shield size={13} style={{ flexShrink: 0 }} />
-          <span
-            className={`m-demo-notice__text ${
-              demoNoticeExpanded ? '' : 'm-demo-notice__text--clamped'
-            }`}
-          >
-            {UNVERIFIED_DEMO_BANNER}
-          </span>
-        </button>
       </main>
 
       {/* 6. MAP & WALKING NAVIGATION VIEW (Rendered outside .m-tab-view so ancestor transforms never break position: fixed) */}
@@ -2108,7 +1881,7 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
         <MobileWebMapScreen
           selectedMatch={activeMatch}
           userCoords={userGpsCoords}
-          isDarkTheme={surfaceTheme === 'night'}
+          isDarkTheme={resolvedMode === 'dark'}
           onBack={() => go('stage-details')}
           onRequestLocation={onRequestGps}
           onChangeOrigin={() => setShowOriginPicker(true)}
@@ -2123,44 +1896,18 @@ export const MobileWebExperience: React.FC<MobileWebExperienceProps> = ({
         />
       )}
 
-      {/* Fixed Bottom Navigation Bar (Home, Search, Routes, Saved — hidden on full-screen map) */}
-      {viewMode !== 'walking-nav' && (
-        <nav
-          className="m-bottom-nav"
-          role="tablist"
-          aria-label="Primary navigation"
-        >
-          {navItems.map((item) => {
-            const active = item.matches.includes(viewMode);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                aria-label={`${item.label} tab`}
-                className={`m-bottom-nav__tab ${
-                  active ? 'm-bottom-nav__tab--active' : ''
-                }`}
-                onClick={() => go(item.id)}
-              >
-                <span className="m-bottom-nav__pill">
-                  {item.icon}
-                  {typeof item.badgeCount === 'number' &&
-                    item.badgeCount > 0 && (
-                      <span
-                        className="m-bottom-nav__badge"
-                        aria-label={`${item.badgeCount} saved`}
-                      >
-                        {item.badgeCount}
-                      </span>
-                    )}
-                </span>
-                <span className="m-bottom-nav__label">{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+      {/* Fixed Bottom Navigation Bar (Home, Search, Routes, Saved — hidden on map/tracking) */}
+      {viewMode !== 'walking-nav' && viewMode !== 'stage-details' && (
+        <FloatingBottomNavigation
+          items={navItems.map((item) => ({
+            id: item.id,
+            label: item.label,
+            icon: item.icon,
+            active: item.matches.includes(viewMode),
+            badgeCount: item.badgeCount,
+            onSelect: () => go(item.id),
+          }))}
+        />
       )}
 
       {/* Origin Picker Modal Sheet (matches apps/mobile/src/components/OriginPicker.tsx) */}

@@ -1,0 +1,650 @@
+/* ==========================================================================
+   STAGE Nairobi — Mobile Web redesign layer
+   Loaded after mobile-web.css. Moves the mobile web experience onto the new
+   semantic tokens: solid elevated surfaces, selective translucency only on
+   the floating nav, modal sheet and map chrome, and stronger type hierarchy.
+   ========================================================================== */
+
+.stage-mobile-shell {
+  background-color: var(--stage-canvas);
+  background-image: var(--stage-ambient-gradient);
+}
+
+/* Remove the two large blurred ambient blobs from the legacy glass system */
+.stage-mobile-shell::before,
+.stage-mobile-shell::after {
+  display: none;
+}
+
+.m-header {
+  background: var(--stage-glass-bg-floating);
+  background-color: var(--stage-glass-bg-floating);
+  -webkit-backdrop-filter: blur(var(--stage-glass-blur-floating)) saturate(140%);
+  backdrop-filter: blur(var(--stage-glass-blur-floating)) saturate(140%);
+  border-bottom: 1px solid var(--stage-border-subtle);
+  box-shadow: none;
+}
+
+.m-loc-selector,
+.m-theme-btn {
+  background: none;
+  background-color: var(--stage-surface-secondary);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid var(--stage-border-subtle);
+  border-top-color: var(--stage-border-subtle);
+  box-shadow: none;
+  color: var(--stage-ink-primary);
+}
+
+.m-theme-btn {
+  background-color: var(--stage-surface-primary);
+}
+
+.m-content {
+  padding-top: 18px;
+  padding-bottom: calc(124px + env(safe-area-inset-bottom, 0px));
+  gap: 22px;
+}
+
+.m-tab-view,
+.m-screen-pane {
+  gap: 22px;
+}
+
+/* Typography */
+.m-hero {
+  gap: 6px;
+}
+
+.m-hero__eyebrow {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--stage-accent-electric);
+}
+
+.m-hero__title {
+  font-size: 32px;
+  line-height: 37px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  color: var(--stage-ink-primary);
+}
+
+.m-hero__subtitle {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--stage-ink-secondary);
+}
+
+.m-page-title {
+  font-size: 26px;
+  line-height: 32px;
+  letter-spacing: -0.7px;
+  font-weight: 800;
+}
+
+.m-page-subtitle {
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.m-section__title {
+  font-size: 18px;
+  letter-spacing: -0.4px;
+}
+
+/* Inputs and buttons: solid elevated surfaces, no glass */
+.m-search-field,
+.m-loc-btn,
+.m-dest-card,
+.m-route-card,
+.m-stage-card,
+.m-detail-card,
+.m-list-row,
+.m-chip,
+.m-filter-pill,
+.m-empty-box,
+.m-btn-outline {
+  background: none;
+  background-color: var(--stage-surface-primary);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid var(--stage-border-subtle);
+  border-top-color: var(--stage-border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+.m-search-field {
+  height: 58px;
+  border-radius: var(--radius-lg);
+}
+
+.m-search-field--focused {
+  border-color: var(--stage-accent-electric);
+  border-width: 1.5px;
+  box-shadow: var(--shadow-focus);
+}
+
+.m-loc-btn {
+  border-radius: var(--radius-md);
+  background-color: var(--stage-surface-secondary);
+  box-shadow: none;
+  border-color: transparent;
+}
+
+.m-loc-btn--active {
+  background-color: var(--stage-green-tint);
+  border-color: var(--stage-accent-electric);
+  box-shadow: none;
+}
+
+.m-loc-btn:active,
+.m-dest-card:active,
+.m-route-card:active,
+.m-stage-card:active,
+.m-list-row:active,
+.m-chip:active {
+  transform: scale(0.985);
+}
+
+.m-divider {
+  background: var(--stage-border-subtle);
+}
+
+/* Destination cards: bolder ticket-like tiles */
+.m-dest-card {
+  width: 148px;
+  flex: 0 0 148px;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.m-dest-card__body {
+  background: none;
+  background-color: var(--stage-surface-primary);
+  padding: 11px 12px 12px;
+}
+
+.m-dest-card__name {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+}
+
+.m-chip,
+.m-filter-pill {
+  background-color: var(--stage-surface-primary);
+  box-shadow: none;
+  border-color: var(--stage-border-subtle);
+  border-top-color: var(--stage-border-subtle);
+}
+
+.m-chip {
+  background-color: var(--stage-surface-secondary);
+  border-color: transparent;
+}
+
+.m-filter-pill--active {
+  background: var(--stage-accent-electric);
+  background-color: var(--stage-accent-electric);
+  border-color: var(--stage-accent-electric);
+  color: var(--stage-on-accent);
+  box-shadow: var(--shadow-accent);
+}
+
+.m-page-count {
+  color: var(--stage-accent-electric);
+  background-color: var(--stage-green-tint);
+  border: 1px solid transparent;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Route cards: modern journey ticket */
+.m-route-card {
+  padding: 16px;
+  gap: 13px;
+  border-radius: var(--radius-lg);
+  align-items: flex-start;
+}
+
+.m-route-card--selected {
+  border-color: var(--stage-accent-electric);
+  border-top-color: var(--stage-accent-electric);
+  border-width: 1.5px;
+  background: none;
+  background-color: var(--stage-surface-primary);
+  box-shadow: var(--stage-glass-glow);
+}
+
+.m-route-badge {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--stage-badge-bg);
+  background-color: var(--stage-badge-bg);
+  background-image: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0) 55%
+  );
+  border: none;
+  box-shadow: var(--shadow-accent);
+  color: var(--stage-badge-text);
+}
+
+.m-route-card__title {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+}
+
+.m-route-card__origin {
+  font-size: 13px;
+  color: var(--stage-ink-secondary);
+}
+
+.m-route-card__boarding {
+  background-color: var(--stage-surface-secondary);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  margin-top: 4px;
+}
+
+.m-route-card__board-at {
+  color: var(--stage-accent-electric);
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.m-route-card__walk {
+  padding: 5px 9px;
+  border-radius: var(--radius-pill);
+  background-color: var(--stage-surface-secondary);
+}
+
+.m-bookmark-btn {
+  background-color: var(--stage-surface-secondary);
+  border: 1px solid var(--stage-border-subtle);
+  color: var(--stage-ink-secondary);
+}
+
+.m-bookmark-btn--saved {
+  background-color: var(--stage-green-tint);
+  border-color: var(--stage-accent-electric);
+  color: var(--stage-accent-electric);
+}
+
+/* Stage cards */
+.m-stage-card {
+  padding: 15px;
+  border-radius: var(--radius-lg);
+  background-color: var(--stage-surface-primary);
+}
+
+.m-stage-code-tile {
+  background-color: var(--stage-green-tint);
+  border: 1px solid transparent;
+  color: var(--stage-accent-electric);
+  box-shadow: none;
+  border-radius: 15px;
+}
+
+.m-stage-card__title {
+  font-size: 15.5px;
+  line-height: 20px;
+  letter-spacing: -0.2px;
+}
+
+.m-stage-card__address {
+  color: var(--stage-ink-secondary);
+  font-weight: 500;
+}
+
+.m-stage-route-pill {
+  background-color: var(--stage-surface-secondary);
+  border: 1px solid transparent;
+  color: var(--stage-ink-primary);
+  font-family: var(--stage-font-sans);
+  font-weight: 700;
+}
+
+/* Primary actions */
+.m-btn-solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-color: var(--stage-accent-electric);
+  color: var(--stage-on-accent);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-accent);
+}
+
+.m-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--stage-ink-primary);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+
+.m-empty-box__cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--radius-md);
+}
+
+.m-btn-outline--hero {
+  background-color: var(--stage-green-tint);
+  border-color: var(--stage-accent-electric);
+  box-shadow: none;
+}
+
+.m-btn-solid:disabled,
+.m-btn-outline:disabled {
+  opacity: 0.5;
+}
+
+/* Detail cards */
+.m-detail-card {
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  gap: 12px;
+}
+
+.m-detail-topbar__title {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+}
+
+.m-stop-dot {
+  background-color: var(--stage-accent-electric);
+}
+
+/* Unverified demo notice */
+.m-demo-notice {
+  background-color: var(--stage-amber-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: var(--radius-sm);
+}
+
+/* Floating bottom navigation: one of the few translucent surfaces */
+.m-bottom-nav {
+  background: var(--stage-glass-sheen-floating);
+  background-color: var(--stage-glass-bg-floating);
+  -webkit-backdrop-filter: blur(var(--stage-glass-blur-floating)) saturate(160%);
+  backdrop-filter: blur(var(--stage-glass-blur-floating)) saturate(160%);
+  border: 1px solid var(--stage-border-subtle);
+  border-top-color: var(--stage-glass-highlight);
+  border-radius: 28px;
+  padding: 7px 8px;
+  box-shadow: var(--shadow-elevated);
+  left: max(12px, env(safe-area-inset-left, 12px));
+  right: max(12px, env(safe-area-inset-right, 12px));
+}
+
+.m-bottom-nav__tab {
+  min-height: 54px;
+  gap: 3px;
+  border-radius: 18px;
+}
+
+.m-bottom-nav__tab--active {
+  color: var(--stage-accent-electric);
+}
+
+.m-bottom-nav__pill {
+  width: 52px;
+  height: 30px;
+  border-radius: 15px;
+}
+
+.m-bottom-nav__tab--active .m-bottom-nav__pill {
+  background: var(--stage-green-tint);
+  border: 1px solid transparent;
+  box-shadow: none;
+}
+
+.m-bottom-nav__badge {
+  background-color: var(--stage-accent-electric);
+  color: var(--stage-on-accent);
+}
+
+.m-bottom-nav__label {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+}
+
+/* Origin sheet: translucent sheet with solid input contrast */
+.m-modal-backdrop {
+  background-color: var(--stage-overlay, rgba(8, 16, 12, 0.42));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.m-origin-sheet {
+  background: none;
+  background-color: var(--stage-surface-elevated);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-top: 1px solid var(--stage-border-subtle);
+  border-top-left-radius: var(--radius-xl);
+  border-top-right-radius: var(--radius-xl);
+  box-shadow: var(--shadow-elevated);
+}
+
+/* Map preview card on Home + Stages */
+.m-map-preview {
+  position: relative;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--stage-border-subtle);
+  overflow: hidden;
+  background-color: var(--stage-map-canvas);
+  box-shadow: var(--shadow-card);
+  line-height: 0;
+}
+
+.m-map-preview svg {
+  display: block;
+}
+
+.m-map-preview__label {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--stage-surface-primary);
+  color: var(--stage-ink-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: var(--shadow-card);
+}
+
+.m-map-preview__label svg {
+  color: var(--stage-accent-electric);
+}
+
+.m-map-preview__cta {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 11px;
+  border-radius: var(--radius-pill);
+  background-color: var(--stage-surface-primary);
+  color: var(--stage-ink-primary);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: var(--shadow-card);
+}
+
+.m-map-preview__cta svg {
+  color: var(--stage-accent-electric);
+}
+
+/* Profile tab */
+.m-profile-hero {
+  gap: 14px;
+}
+
+.m-profile-hero__row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.m-profile-hero__avatar {
+  width: 54px;
+  height: 54px;
+  border-radius: 27px;
+  background-color: var(--stage-green-tint);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.m-profile-hero__avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.m-profile-hero__name {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+  color: var(--stage-ink-primary);
+}
+
+.m-profile-hero__sub {
+  margin-top: 3px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--stage-ink-secondary);
+}
+
+.m-theme-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background-color: var(--stage-surface-secondary);
+}
+
+.m-theme-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--stage-ink-secondary);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.m-theme-option--active {
+  background-color: var(--stage-surface-primary);
+  color: var(--stage-ink-primary);
+  font-weight: 800;
+  box-shadow: var(--shadow-card);
+}
+
+.m-theme-option--active svg {
+  color: var(--stage-accent-electric);
+}
+
+.m-profile-hint {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--stage-ink-secondary);
+}
+
+.m-profile-hint--warn {
+  color: var(--stage-amber);
+  font-weight: 600;
+}
+
+.m-profile-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+}
+
+.m-profile-row__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--stage-ink-primary);
+}
+
+.m-profile-row__value {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--stage-ink-secondary);
+}
+
+.m-profile-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background-color: var(--stage-amber-bg);
+  border: 1px solid var(--stage-amber-border);
+  color: var(--stage-amber);
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 500;
+}
+
+.m-profile-note svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* Ensure dark-theme map badge text stays legible on the accent */
+[data-theme='night'] .m-map-header-pill__route,
+[data-theme='night'] .m-primary-nav-btn {
+  color: var(--stage-on-accent);
+}
+
+@media (max-width: 360px) {
+  .m-hero__title {
+    font-size: 28px;
+    line-height: 33px;
+  }
+  .m-content {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}

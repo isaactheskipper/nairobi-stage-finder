@@ -1,39 +1,35 @@
 import { useCallback, useState, useEffect } from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  parseStringArray,
+  serializeStringArray,
+  toggleId,
+} from '@stage/shared';
 
 const SAVED_ROUTES_KEY = 'stage.mobile.savedRoutes.v1';
+const SAVED_STAGES_KEY = 'stage.mobile.savedStages.v1';
 
-/** Load saved route ids from storage (AsyncStorage on native, localStorage on web). */
-async function loadSavedIds(): Promise<string[]> {
+async function loadIds(key: string): Promise<string[]> {
   try {
     if (Platform.OS === 'web') {
-      const raw = (globalThis as unknown as { localStorage?: Storage }).localStorage?.getItem(SAVED_ROUTES_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed.filter((i): i is string => typeof i === 'string');
-      }
-      return [];
+      const raw = (globalThis as unknown as { localStorage?: Storage }).localStorage?.getItem(key);
+      return parseStringArray(raw ?? null);
     }
-    const raw = await AsyncStorage.getItem(SAVED_ROUTES_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed.filter((i): i is string => typeof i === 'string');
-    }
-    return [];
+    const raw = await AsyncStorage.getItem(key);
+    return parseStringArray(raw);
   } catch {
     return [];
   }
 }
 
-/** Persist saved route ids. */
-async function persistSavedIds(ids: string[]): Promise<void> {
+async function persistIds(key: string, ids: string[]): Promise<void> {
   try {
-    const payload = JSON.stringify(ids);
+    const payload = serializeStringArray(ids);
     if (Platform.OS === 'web') {
-      (globalThis as unknown as { localStorage?: Storage }).localStorage?.setItem(SAVED_ROUTES_KEY, payload);
+      (globalThis as unknown as { localStorage?: Storage }).localStorage?.setItem(key, payload);
     } else {
-      await AsyncStorage.setItem(SAVED_ROUTES_KEY, payload);
+      await AsyncStorage.setItem(key, payload);
     }
   } catch {
     // ignore write errors
@@ -42,13 +38,17 @@ async function persistSavedIds(ids: string[]): Promise<void> {
 
 export function useSavedRoutes() {
   const [savedRouteIds, setSavedRouteIds] = useState<string[]>([]);
+  const [savedStageIds, setSavedStageIds] = useState<string[]>([]);
 
-  // Load once on mount
   useEffect(() => {
     let cancelled = false;
-    loadSavedIds().then((ids) => {
-      if (!cancelled) setSavedRouteIds(ids);
-    });
+    Promise.all([loadIds(SAVED_ROUTES_KEY), loadIds(SAVED_STAGES_KEY)]).then(
+      ([routes, stages]) => {
+        if (cancelled) return;
+        setSavedRouteIds(routes);
+        setSavedStageIds(stages);
+      }
+    );
     return () => {
       cancelled = true;
     };
@@ -61,18 +61,39 @@ export function useSavedRoutes() {
 
   const toggleSaveRoute = useCallback((routeId: string) => {
     setSavedRouteIds((prev) => {
-      const set = new Set(prev);
-      if (set.has(routeId)) {
-        set.delete(routeId);
-      } else {
-        set.add(routeId);
-      }
-      const next = Array.from(set);
-      // Persist asynchronously (fire-and-forget)
-      persistSavedIds(next);
+      const next = toggleId(prev, routeId);
+      void persistIds(SAVED_ROUTES_KEY, next);
       return next;
     });
   }, []);
 
-  return { savedRouteIds, isRouteSaved, toggleSaveRoute };
+  const isStageSaved = useCallback(
+    (stageId: string) => savedStageIds.includes(stageId),
+    [savedStageIds]
+  );
+
+  const toggleSaveStage = useCallback((stageId: string) => {
+    setSavedStageIds((prev) => {
+      const next = toggleId(prev, stageId);
+      void persistIds(SAVED_STAGES_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const clearAllSaved = useCallback(() => {
+    setSavedRouteIds([]);
+    setSavedStageIds([]);
+    void persistIds(SAVED_ROUTES_KEY, []);
+    void persistIds(SAVED_STAGES_KEY, []);
+  }, []);
+
+  return {
+    savedRouteIds,
+    savedStageIds,
+    isRouteSaved,
+    toggleSaveRoute,
+    isStageSaved,
+    toggleSaveStage,
+    clearAllSaved,
+  };
 }

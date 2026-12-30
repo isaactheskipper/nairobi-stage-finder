@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Compass, Layers } from 'lucide-react';
+import { Compass, Layers } from './icons';
 import {
   BoardingStage,
   NAIROBI_DEMO_STAGES,

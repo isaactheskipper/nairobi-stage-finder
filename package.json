@@ -10,7 +10,8 @@
     "start:mobile": "npm --prefix apps/mobile run start",
     "android:mobile": "npm --prefix apps/mobile run android",
     "typecheck:mobile": "npm --prefix apps/mobile run typecheck",
-    "typecheck": "npm run typecheck:web && npm run typecheck:mobile"
+    "typecheck": "npm run typecheck:web && npm run typecheck:mobile",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-ts-loader.mjs --test packages/shared/src/logic/*.test.ts"
   },
   "engines": {
     "node": ">=20.0.0"

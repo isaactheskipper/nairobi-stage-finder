@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon as StageIcon } from './icons';
 import { UNVERIFIED_DEMO_BANNER, VerificationStatus } from '@stage/shared';
 import { useStageTheme } from '../theme/themeContext';
 import { FONTS } from '../theme/tokens';
@@ -26,7 +26,7 @@ export const VerificationBadge: React.FC<VerificationBadgeProps> = ({
       accessibilityRole="text"
       accessibilityLabel="Needs verification: unverified demo route data"
     >
-      <Feather
+      <StageIcon
         name="alert-triangle"
         size={compact ? 10 : 12}
         color={theme.warningText}
@@ -60,7 +60,7 @@ export const DemoDataNoticeBar: React.FC = () => {
       accessibilityRole="button"
       accessibilityLabel="Unverified demo data notice. Tap to expand."
     >
-      <Feather name="shield" size={12} color={theme.warningText} />
+      <StageIcon name="shield" size={12} color={theme.warningText} />
       <Text
         style={[styles.noticeText, { color: theme.warningText }]}
         numberOfLines={expanded ? undefined : 2}

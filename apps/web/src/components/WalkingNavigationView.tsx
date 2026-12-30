@@ -12,7 +12,7 @@ import {
   VolumeX,
   XCircle,
   Zap,
-} from 'lucide-react';
+} from './icons';
 import {
   AnalyticsTransportMode,
   buildExternalMapsDirectionsUrl,

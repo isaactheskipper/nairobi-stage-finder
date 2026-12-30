@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef } from 'react';
 import {
-  ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,341 +8,576 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { SearchMatchResult } from '@stage/shared';
+import { Icon as StageIcon } from './icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  NAIROBI_DEMO_ROUTES,
+  SearchMatchResult,
+} from '@stage/shared';
 import { useStageTheme } from '../theme/themeContext';
-import { FONTS, GLASS, RADIUS, TYPE } from '../theme/tokens';
-import { MobileRouteCard } from './MobileRouteCard';
-import { Divider, PressableScale } from './Motion';
-import { countRoutesFor, POPULAR_DESTINATIONS } from '../utils/destinations';
-import { GlassBackdrop } from './Glass';
+import { FONTS, RADIUS, SHADOW } from '../theme/tokens';
+import { getSmartColors } from '../theme/smartTokens';
+import { BrandMark } from './BrandLogo';
+import { TransportIllustration } from './TransportIllustration';
+import { JourneySearchPanel } from './journey/JourneySearchPanel';
+import { LocationIndicator } from './journey/LocationIndicator';
+import { RecentDestinationRow } from './journey/RecentDestinationRow';
+import { ServiceAlertCard } from './journey/ServiceAlertCard';
 
 interface Props {
   query: string;
   onQueryChange: (q: string) => void;
   onSubmitSearch: () => void;
   allMatches: SearchMatchResult[];
-  nearby: SearchMatchResult[];
-  selectedRouteId?: string | null;
-  onSelectDestination: (name: string) => void;
-  onSelectRoute: (m: SearchMatchResult) => void;
-  onSeeAll: () => void;
   isGpsActive: boolean;
   isGpsLoading: boolean;
   gpsMessage?: string;
   gpsFailed?: boolean;
-  onUseLocation: () => void;
-  isSaved: (routeId: string) => boolean;
-  onToggleSave: (routeId: string) => void;
+  onOpenOriginPicker: () => void;
+  originName: string;
+  originShortName: string;
+  recentSearches: string[];
+  onClearRecentSearches: () => void;
+  onSelectDestination: (name: string) => void;
 }
 
-/** Muted, distinct tones per destination so the cards feel curated, not neon. */
-const TONES: Record<string, { bg: string; fg: string }> = {
-  Juja: { bg: '#24463A', fg: '#7FD1AC' },
-  Ngong: { bg: '#2B3F52', fg: '#8FB8DA' },
-  Kikuyu: { bg: '#4A3F28', fg: '#D9BC7A' },
-  Westlands: { bg: '#3F3350', fg: '#B9A0DC' },
-};
-
-interface PopularDestinationItem {
+interface PlaceRow {
+  key: string;
   name: string;
-  count: number;
+  sub: string;
+  term: string;
 }
 
+function titleCase(value: string): string {
+  return value
+    .trim()
+    .split(/\s+/)
+    .map((w) => (w.length > 0 ? w[0].toUpperCase() + w.slice(1) : w))
+    .join(' ');
+}
+
+/**
+ * Home tab — Smartraveller-inspired layout:
+ * deep green hero with STAGE brand, greeting and matatu illustration, a white
+ * rounded origin → destination card, then recently searched / suggested places.
+ */
 export const MobileHomeScreen: React.FC<Props> = React.memo(
   ({
     query,
     onQueryChange,
     onSubmitSearch,
     allMatches,
-    nearby,
-    selectedRouteId,
-    onSelectDestination,
-    onSelectRoute,
-    onSeeAll,
     isGpsActive,
     isGpsLoading,
     gpsMessage,
     gpsFailed,
-    onUseLocation,
-    isSaved,
-    onToggleSave,
+    onOpenOriginPicker,
+    originName,
+    originShortName,
+    recentSearches,
+    onClearRecentSearches,
+    onSelectDestination,
   }) => {
-    const { theme } = useStageTheme();
-    const [focused, setFocused] = useState(false);
+    const { theme, mode, toggleTheme } = useStageTheme();
+    const insets = useSafeAreaInsets();
+    const smart = getSmartColors(theme);
+    const scrollRef = useRef<ScrollView>(null);
 
-    const popularItems = useMemo<PopularDestinationItem[]>(
-      () =>
-        POPULAR_DESTINATIONS.map((name) => ({
-          name,
-          count: countRoutesFor(allMatches, name),
-        })),
-      [allMatches]
-    );
+    const rows = useMemo<PlaceRow[]>(() => {
+      const matches = allMatches.length > 0 ? allMatches : [];
+      if (recentSearches.length > 0) {
+        return recentSearches.slice(0, 6).map((term) => {
+          const needle = term.toLowerCase();
+          const match =
+            matches.find(
+              (m) =>
+                m.route.routeNumber.toLowerCase() === needle ||
+                m.route.destinationName.toLowerCase().includes(needle) ||
+                m.route.destinationArea.toLowerCase().includes(needle) ||
+                m.route.corridorName.toLowerCase().includes(needle) ||
+                m.stage.name.toLowerCase().includes(needle)
+            ) ?? null;
+          if (match) {
+            const isRouteNumber = /^\d+[A-Za-z]?$/.test(term.trim());
+            return {
+              key: term,
+              name: isRouteNumber
+                ? `Route ${match.route.routeNumber} · ${match.route.destinationName}`
+                : titleCase(term),
+              sub: isRouteNumber
+                ? `${match.route.destinationArea} · departs ${match.stage.name.replace(' (Demo)', '')}`
+                : `${match.route.destinationArea} · ${match.route.corridorName}`,
+              term,
+            };
+          }
+          return {
+            key: term,
+            name: titleCase(term),
+            sub: 'Nairobi, Kenya',
+            term,
+          };
+        });
+      }
+
+      const seen = new Set<string>();
+      const suggested: PlaceRow[] = [];
+      for (const route of NAIROBI_DEMO_ROUTES) {
+        if (seen.has(route.destinationName)) continue;
+        seen.add(route.destinationName);
+        const routeCount = NAIROBI_DEMO_ROUTES.filter(
+          (r) => r.destinationName === route.destinationName
+        ).length;
+        suggested.push({
+          key: route.id,
+          name: route.destinationName,
+          sub: `${route.destinationArea} · ${routeCount} ${
+            routeCount === 1 ? 'route' : 'routes'
+          }`,
+          term: route.destinationName,
+        });
+        if (suggested.length >= 6) break;
+      }
+      return suggested;
+    }, [recentSearches, allMatches]);
+
+    const hasRecents = recentSearches.length > 0;
 
     return (
-      <View style={{ gap: 20 }}>
-        <View style={{ gap: 4 }}>
-          <Text style={[TYPE.display, { color: theme.textPrimary }]}>
-            Where to?
-          </Text>
-          <Text style={[TYPE.body, { color: theme.textSecondary }]}>
-            Find a place, route or stage
-          </Text>
-        </View>
-
-        <View style={{ gap: 10 }}>
-          <View style={[styles.search, GLASS.panel(theme, focused)]}>
-            <GlassBackdrop variant="panel" active={Boolean(focused)} />
-            <Feather
-              name="search"
-              size={19}
-              color={focused ? theme.accentElectric : theme.textSecondary}
-            />
-            <TextInput
-              style={[styles.input, { color: theme.textPrimary }]}
-              value={query}
-              onChangeText={onQueryChange}
-              onSubmitEditing={onSubmitSearch}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
-              placeholder="e.g. Ngong, Westlands, 25…"
-              placeholderTextColor={theme.textMuted}
-              returnKeyType="search"
-              autoCorrect={false}
-              accessibilityLabel="Search destination, corridor, route or stage"
-            />
-            {query.length > 0 && (
+      <View style={[styles.root, { backgroundColor: theme.background }]}>
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={{ paddingBottom: 112 + insets.bottom }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* GREEN HERO / HEADER */}
+          <LinearGradient
+            colors={smart.heroStops}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.hero, { paddingTop: insets.top + 14 }]}
+          >
+            <View style={styles.heroTop}>
               <Pressable
-                onPress={() => onQueryChange('')}
-                hitSlop={12}
-                accessibilityLabel="Clear search"
+                onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="STAGE — Home"
+                style={styles.heroBrand}
               >
-                <Feather name="x-circle" size={18} color={theme.textMuted} />
+                <BrandMark size={22} color="#FFFFFF" />
+                <Text style={styles.heroBrandWord}>STAGE</Text>
               </Pressable>
-            )}
-          </View>
 
-          <PressableScale
-            onPress={onUseLocation}
-            style={[styles.locBtn, GLASS.card(theme, isGpsActive)]}
-            accessibilityRole="button"
-            accessibilityLabel="My location"
-          >
-            <GlassBackdrop variant="card" active={Boolean(isGpsActive)} />
-            {isGpsLoading ? (
-              <ActivityIndicator size="small" color={theme.accentElectric} />
-            ) : (
-              <Feather
-                name="crosshair"
-                size={17}
-                color={isGpsActive ? theme.accentElectric : theme.textSecondary}
-              />
-            )}
-            <Text
-              style={[TYPE.detail, styles.flex, { color: theme.textPrimary }]}
-            >
-              {isGpsLoading
-                ? 'Finding location…'
-                : isGpsActive
-                  ? 'Live GPS active'
-                  : 'My location'}
-            </Text>
-            {!isGpsActive && !isGpsLoading && (
-              <Feather name="chevron-right" size={17} color={theme.textMuted} />
-            )}
-          </PressableScale>
-          {gpsFailed && gpsMessage ? (
-            <Text style={[TYPE.meta, { color: theme.warningText }]}>
-              {gpsMessage} Using selected landmark.
-            </Text>
-          ) : null}
-        </View>
-
-        <Divider color={theme.borderSubtle} />
-
-        <View style={{ gap: 12 }}>
-          <View style={styles.sectionRow}>
-            <Text
-              style={[TYPE.title, { color: theme.textPrimary, fontSize: 18 }]}
-            >
-              Popular
-            </Text>
-            <Pressable onPress={onSeeAll} hitSlop={12}>
-              <Text
-                style={[
-                  TYPE.detail,
-                  { color: theme.accentElectric, fontWeight: '700' },
-                ]}
-              >
-                See all
-              </Text>
-            </Pressable>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.popularListContent}
-          >
-            {popularItems.map(({ name, count: n }) => {
-              const tone = TONES[name] ?? TONES.Juja;
-              return (
-                <PressableScale
-                  key={name}
-                  onPress={() => onSelectDestination(name)}
-                  style={[styles.destCard, GLASS.card(theme)]}
+              <View style={styles.heroTools}>
+                <LocationIndicator
+                  isGpsActive={isGpsActive}
+                  isGpsLoading={isGpsLoading}
+                  label={
+                    isGpsLoading
+                      ? 'Locating…'
+                      : isGpsActive
+                        ? 'Live GPS'
+                        : `${originShortName} CBD`
+                  }
+                  onPress={onOpenOriginPicker}
+                  accessibilityLabel="Change starting location"
+                />
+                <Pressable
+                  onPress={toggleTheme}
+                  hitSlop={6}
                   accessibilityRole="button"
-                  accessibilityLabel={`${name}, ${n} ${n === 1 ? 'route' : 'routes'}`}
+                  accessibilityLabel={`Switch to ${
+                    mode === 'dark' ? 'light' : 'dark'
+                  } theme`}
+                  style={({ pressed }) => [
+                    styles.heroTheme,
+                    {
+                      backgroundColor: smart.heroChip,
+                      borderColor: smart.heroBorder,
+                      opacity: pressed ? 0.82 : 1,
+                    },
+                  ]}
                 >
-                  <GlassBackdrop variant="card" />
-                  <View
-                    style={[
-                      styles.destArt,
-                      {
-                        backgroundColor: `${tone.bg}${theme.isDark ? '8C' : '59'}`,
-                      },
-                    ]}
+                  <StageIcon
+                    name={mode === 'dark' ? 'sun' : 'moon'}
+                    size={17}
+                    color="#FFFFFF"
+                  />
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={styles.heroMain}>
+              <View style={styles.heroCopy}>
+                <View style={styles.heroAvatar} accessible={false}>
+                  <Image
+                    source={require('../assets/avatars/untitled-ui-phoenix-baker.png')}
+                    style={styles.heroAvatarImage}
+                  />
+                </View>
+                <Text style={styles.heroTitle} numberOfLines={2}>
+                  Habari, commuter{' '}
+                  <Text accessibilityLabel="waving hand">👋</Text>
+                </Text>
+                <Text style={styles.heroSubtitle}>
+                  Welcome to STAGE.
+                </Text>
+              </View>
+              <View style={styles.heroArt} pointerEvents="none">
+                <TransportIllustration width={226} />
+              </View>
+            </View>
+          </LinearGradient>
+
+          <View style={styles.body}>
+            {/* JOURNEY SEARCH CARD */}
+            <JourneySearchPanel
+              variant="home"
+              originLabel={isGpsActive ? 'My live location' : originName}
+              onOpenOriginPicker={onOpenOriginPicker}
+              query={query}
+              onQueryChange={onQueryChange}
+              onSubmit={onSubmitSearch}
+              placeholder="Enter destination or route number"
+              inputLabel="Enter destination or route number"
+            />
+
+            {gpsFailed && gpsMessage ? (
+              <ServiceAlertCard tone="warning" style={{ marginTop: 10 }}>
+                {`${gpsMessage} Using selected landmark instead.`}
+              </ServiceAlertCard>
+            ) : null}
+
+            {/* RECENTLY SEARCHED / SUGGESTED PLACES */}
+            <View style={styles.recent}>
+              <View style={styles.recentHead}>
+                <Text style={[styles.recentHeading, { color: theme.textPrimary }]}>
+                  {hasRecents ? 'Recently searched' : 'Suggested places'}
+                </Text>
+                {hasRecents ? (
+                  <Pressable
+                    onPress={onClearRecentSearches}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear recent searches"
                   >
-                    <LinearGradient
-                      colors={[
-                        'rgba(255,255,255,0.16)',
-                        'rgba(255,255,255,0)',
-                        'rgba(6,12,10,0.25)',
-                      ]}
-                      locations={[0, 0.5, 1]}
-                      style={StyleSheet.absoluteFill}
-                    />
-                    <View style={[styles.arc, { borderColor: tone.fg }]} />
-                    <View style={[styles.arc2, { borderColor: tone.fg }]} />
-                    <View style={[styles.pin, { backgroundColor: tone.fg }]} />
-                  </View>
-                  <View style={{ padding: 10, gap: 2 }}>
-                    <Text
-                      style={[TYPE.routeName, { color: theme.textPrimary }]}
-                    >
-                      {name}
+                    <Text style={[styles.clearText, { color: smart.etaStrong }]}>
+                      Clear
                     </Text>
-                    <Text style={[TYPE.meta, { color: theme.textSecondary }]}>
-                      {n} {n === 1 ? 'route' : 'routes'}
-                    </Text>
-                  </View>
-                </PressableScale>
-              );
-            })}
-          </ScrollView>
-        </View>
+                  </Pressable>
+                ) : null}
+              </View>
 
-        <Divider color={theme.borderSubtle} />
-
-        <View style={{ gap: 12 }}>
-          <View style={styles.sectionRow}>
-            <Text
-              style={[TYPE.title, { color: theme.textPrimary, fontSize: 18 }]}
-            >
-              Nearby
-            </Text>
-            <Pressable onPress={onSeeAll} hitSlop={12}>
-              <Text
+              <View
                 style={[
-                  TYPE.detail,
-                  { color: theme.accentElectric, fontWeight: '700' },
+                  styles.recentCard,
+                  {
+                    backgroundColor: theme.surfaceSolid,
+                    borderColor: theme.borderSubtle,
+                    ...SHADOW.card,
+                  },
                 ]}
               >
-                All {allMatches.length} routes
+                {rows.map((row, idx) => (
+                  <RecentDestinationRow
+                    key={row.key}
+                    name={row.name}
+                    sub={row.sub}
+                    onPress={() => onSelectDestination(row.term)}
+                    showDivider={idx < rows.length - 1}
+                  />
+                ))}
+              </View>
+
+              <Text style={[styles.footnote, { color: theme.textMuted }]}>
+                {hasRecents
+                  ? 'Your recent destination searches stay on this device.'
+                  : 'Popular Nairobi destinations from the STAGE demo route catalogue.'}
               </Text>
-            </Pressable>
+            </View>
           </View>
-          <View style={{ gap: 10 }}>
-            {nearby.map((m) => (
-              <MobileRouteCard
-                key={m.route.id}
-                match={m}
-                selected={
-                  selectedRouteId !== null &&
-                  selectedRouteId !== undefined &&
-                  m.route.id === selectedRouteId
-                }
-                onSelectMatch={onSelectRoute}
-                saved={isSaved(m.route.id)}
-                onToggleSaveRoute={onToggleSave}
-              />
-            ))}
-          </View>
-        </View>
+        </ScrollView>
       </View>
     );
   }
 );
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 16,
-    height: 54,
-    borderRadius: RADIUS.lg,
-  },
-  input: {
+  root: {
     flex: 1,
-    fontFamily: FONTS.regular,
-    fontSize: 15,
-    paddingVertical: 0,
   },
-  locBtn: {
+  hero: {
+    paddingHorizontal: 18,
+    paddingBottom: 58,
+    overflow: 'hidden',
+  },
+  heroTop: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 10,
-    paddingHorizontal: 14,
-    minHeight: 46,
-    borderRadius: RADIUS.md,
+  },
+  heroBrand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 4,
+  },
+  heroBrandWord: {
+    color: '#FFFFFF',
+    fontFamily: FONTS.extraBold,
+    fontSize: 15.5,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+  },
+  heroTools: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  heroLoc: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 34,
+    paddingHorizontal: 11,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
   },
-  sectionRow: {
+  heroLocText: {
+    color: '#FFFFFF',
+    fontFamily: FONTS.semiBold,
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  heroTheme: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroMain: {
+    minHeight: 126,
+    marginTop: 10,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
   },
-  popularListContent: {
-    gap: 10,
-    paddingRight: 20,
-    alignItems: 'flex-start',
+  heroCopy: {
+    flex: 1,
+    minWidth: 0,
+    maxWidth: '67%',
+    zIndex: 2,
   },
-  destCard: {
-    width: 136,
-    borderRadius: RADIUS.lg,
+  heroAvatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    marginBottom: 8,
+    overflow: 'hidden',
+  },
+  heroAvatarImage: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+  },
+  heroTitle: {
+    color: '#FFFFFF',
+    fontFamily: FONTS.extraBold,
+    fontSize: 21,
+    lineHeight: 26,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+  },
+  heroSubtitle: {
+    color: 'rgba(255, 255, 255, 0.86)',
+    fontFamily: FONTS.medium,
+    fontSize: 12.5,
+    lineHeight: 17.5,
+    fontWeight: '500',
+    marginTop: 5,
+  },
+  heroArt: {
+    position: 'absolute',
+    right: -44,
+    bottom: -40,
+    zIndex: 1,
+  },
+  body: {
+    marginTop: -34,
+    paddingHorizontal: 16,
+    paddingBottom: 26,
+    zIndex: 3,
+  },
+  searchCard: {
+    flexDirection: 'row',
+    paddingVertical: 6,
+    paddingLeft: 8,
+    paddingRight: 14,
+    borderRadius: 24,
+    borderWidth: 1,
+  },
+  searchRail: {
+    width: 46,
+    alignItems: 'center',
+    paddingVertical: 15,
+  },
+  railPin: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  railDots: {
+    flex: 1,
+    minHeight: 14,
+    marginVertical: 4,
+    borderLeftWidth: 1.5,
+    borderStyle: 'dotted',
+  },
+  railRing: {
+    width: 17,
+    height: 17,
+    borderRadius: 8.5,
+    borderWidth: 5,
+    marginVertical: 5,
+  },
+  searchFields: {
+    flex: 1,
+    minWidth: 0,
+  },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    width: '100%',
+    minHeight: 56,
+    paddingHorizontal: 4,
+  },
+  searchValue: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: FONTS.semiBold,
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: '600',
+  },
+  searchDivider: {
+    height: 1,
+    marginHorizontal: 2,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    height: 54,
+    padding: 0,
+    fontFamily: FONTS.medium,
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '500',
+  },
+  searchIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  gpsWarning: {
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  gpsWarningText: {
+    fontFamily: FONTS.medium,
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '500',
+  },
+  recent: {
+    marginTop: 24,
+  },
+  recentHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 4,
+  },
+  recentHeading: {
+    fontFamily: FONTS.extraBold,
+    fontSize: 18.5,
+    lineHeight: 24,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+  },
+  clearText: {
+    fontFamily: FONTS.bold,
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  recentCard: {
+    marginTop: 12,
+    borderRadius: 24,
     borderWidth: 1,
     overflow: 'hidden',
   },
-  destArt: { height: 74, overflow: 'hidden' },
-  arc: {
-    position: 'absolute',
-    width: 150,
-    height: 150,
-    borderRadius: 75,
-    borderWidth: 2,
-    opacity: 0.35,
-    right: -50,
-    top: 6,
+  placeRow: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 66,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
   },
-  arc2: {
-    position: 'absolute',
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    borderWidth: 2,
-    opacity: 0.55,
-    right: -22,
-    top: 30,
+  placeIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
-  pin: {
+  placeText: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  placeName: {
+    fontFamily: FONTS.bold,
+    fontSize: 14.5,
+    lineHeight: 19,
+    fontWeight: '700',
+    letterSpacing: -0.1,
+  },
+  placeSub: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    lineHeight: 16.5,
+  },
+  placeDivider: {
     position: 'absolute',
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    left: 16,
-    bottom: 16,
+    left: 66,
+    right: 16,
+    bottom: 0,
+    height: 1,
+  },
+  footnote: {
+    marginTop: 10,
+    paddingHorizontal: 4,
+    fontFamily: FONTS.regular,
+    fontSize: 11.5,
+    lineHeight: 16,
   },
 });

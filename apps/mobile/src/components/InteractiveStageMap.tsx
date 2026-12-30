@@ -19,7 +19,7 @@ import type {
   MapProps,
   MarkerProps,
 } from '@maplibre/maplibre-react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon as StageIcon } from './icons';
 import {
   BoardingStage,
   buildGoogleMapsWalkingUrl,
@@ -39,7 +39,6 @@ import {
 import { useStageTheme } from '../theme/themeContext';
 import { MONO_FONT } from '../theme/mobileStyles';
 import { LocationPermissionState } from '../hooks/useUserLocation';
-import { VerificationBadge } from './VerificationBadge';
 
 interface MapLibreRuntimeModule {
   Map: React.ComponentType<MapProps>;
@@ -662,7 +661,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
                         },
                       ]}
                     >
-                      <Feather
+                      <StageIcon
                         name={isSelectedStage ? 'navigation' : 'map-pin'}
                         size={isSelectedStage ? 12 : 9}
                         color={
@@ -870,7 +869,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
                       },
                     ]}
                   >
-                    <Feather
+                    <StageIcon
                       name={isSelectedStage ? 'navigation' : 'map-pin'}
                       size={isSelectedStage ? 12 : 9}
                       color={
@@ -955,7 +954,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Zoom in map"
               >
-                <Feather name="plus" size={14} color={theme.textPrimary} />
+                <StageIcon name="plus" size={14} color={theme.textPrimary} />
               </Pressable>
               <Pressable
                 onPress={() =>
@@ -971,7 +970,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Zoom out map"
               >
-                <Feather name="minus" size={14} color={theme.textPrimary} />
+                <StageIcon name="minus" size={14} color={theme.textPrimary} />
               </Pressable>
               <Pressable
                 onPress={() => {
@@ -988,7 +987,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Reset map view to stage and origin"
               >
-                <Feather name="maximize-2" size={13} color={theme.textPrimary} />
+                <StageIcon name="maximize-2" size={13} color={theme.textPrimary} />
               </Pressable>
             </View>
           </>
@@ -1008,7 +1007,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Back to destination search"
           >
-            <Feather name="arrow-left" size={18} color={theme.textPrimary} />
+            <StageIcon name="arrow-left" size={18} color={theme.textPrimary} />
           </Pressable>
 
           <View
@@ -1070,7 +1069,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
                 color={theme.accentPrimary}
               />
             ) : (
-              <Feather
+              <StageIcon
                 name="crosshair"
                 size={14}
                 color={
@@ -1134,7 +1133,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Switch OpenFreeMap light style between Liberty and Positron"
           >
-            <Feather name="layers" size={11} color={theme.accentPrimary} />
+            <StageIcon name="layers" size={11} color={theme.accentPrimary} />
             <Text style={[styles.stylePresetText, { color: theme.textPrimary }]}>
               {lightStylePreset === 'liberty' ? 'Liberty' : 'Positron'}
             </Text>
@@ -1167,7 +1166,6 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
                   BOARD HERE · {stage.code}
                 </Text>
               </View>
-              <VerificationBadge status={stage.verificationStatus} compact />
             </View>
 
             <Pressable
@@ -1177,7 +1175,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Close stage information card"
             >
-              <Feather name="x" size={16} color={theme.textMuted} />
+              <StageIcon name="x" size={16} color={theme.textMuted} />
             </Pressable>
           </View>
 
@@ -1187,7 +1185,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
 
           <View style={styles.stageInfoMetaGrid}>
             <View style={styles.stageInfoMetaItem}>
-              <Feather name="map-pin" size={12} color={theme.accentPrimary} />
+              <StageIcon name="map-pin" size={12} color={theme.accentPrimary} />
               <Text
                 style={[
                   styles.stageInfoMetaText,
@@ -1198,7 +1196,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
               </Text>
             </View>
             <View style={styles.stageInfoMetaItem}>
-              <Feather name="compass" size={12} color={theme.accentPrimary} />
+              <StageIcon name="compass" size={12} color={theme.accentPrimary} />
               <Text
                 style={[
                   styles.stageInfoMetaText,
@@ -1209,7 +1207,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
               </Text>
             </View>
             <View style={styles.stageInfoMetaItem}>
-              <Feather name="navigation" size={12} color={theme.accentPrimary} />
+              <StageIcon name="navigation" size={12} color={theme.accentPrimary} />
               <Text
                 style={[
                   styles.stageInfoMetaText,
@@ -1346,7 +1344,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
               <ActivityIndicator size="small" color={theme.accentPrimary} />
             ) : (
               <>
-                <Feather
+                <StageIcon
                   name="refresh-cw"
                   size={12}
                   color={theme.accentPrimary}
@@ -1393,7 +1391,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
                   { backgroundColor: theme.accentTint },
                 ]}
               >
-                <Feather
+                <StageIcon
                   name="crosshair"
                   size={11}
                   color={theme.accentPrimary}
@@ -1535,7 +1533,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
               },
             ]}
           >
-            <Feather
+            <StageIcon
               name="list"
               size={14}
               color={showStepsSheet ? theme.accentPrimary : theme.textPrimary}
@@ -1570,7 +1568,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
               },
             ]}
           >
-            <Feather
+            <StageIcon
               name="volume-2"
               size={14}
               color={
@@ -1601,7 +1599,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
               },
             ]}
           >
-            <Feather name="info" size={14} color={theme.textPrimary} />
+            <StageIcon name="info" size={14} color={theme.textPrimary} />
             <Text
               style={[styles.utilityBtnText, { color: theme.textPrimary }]}
             >
@@ -1702,7 +1700,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
             accessibilityRole="button"
             accessibilityLabel={`Get OSRM directions to ${stage.name}`}
           >
-            <Feather name="navigation" size={15} color={theme.textOnAccent} />
+            <StageIcon name="navigation" size={15} color={theme.textOnAccent} />
             <Text
               style={[
                 styles.uberConfirmCtaText,
@@ -1725,7 +1723,7 @@ export const InteractiveStageMap: React.FC<InteractiveStageMapProps> = ({
             accessibilityRole="button"
             accessibilityLabel={`Open directions to ${stage.name} in Google Maps`}
           >
-            <Feather name="external-link" size={14} color={theme.textPrimary} />
+            <StageIcon name="external-link" size={14} color={theme.textPrimary} />
             <Text
               style={[
                 styles.googleMapsSecondaryText,

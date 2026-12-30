@@ -23,7 +23,7 @@ import {
   WifiOff,
   XCircle,
   Zap,
-} from 'lucide-react';
+} from './icons';
 import {
   buildExternalMapsDirectionsUrl,
   calculateDistanceMeters,

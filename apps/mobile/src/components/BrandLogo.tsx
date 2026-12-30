@@ -50,15 +50,19 @@ export const BrandMark: React.FC<BrandMarkProps> = ({ size = 32, color }) => {
   );
 };
 
-export const BrandLockup: React.FC<{ size?: number }> = ({ size = 28 }) => {
+export const BrandLockup: React.FC<{
+  size?: number;
+  color?: string;
+  markColor?: string;
+}> = ({ size = 28, color, markColor }) => {
   const { theme } = useStageTheme();
   return (
     <View style={styles.lockup}>
-      <BrandMark size={size} />
+      <BrandMark size={size} color={markColor} />
       <Text
         style={[
           styles.word,
-          { color: theme.textPrimary, fontSize: size * 0.72 },
+          { color: color ?? theme.textPrimary, fontSize: size * 0.72 },
         ]}
       >
         STAGE
